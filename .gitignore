@@ -1,0 +1,14 @@
+
+*.DS_Store
+
+.idea
+
+.vscode
+
+__pycache__
+
+venv
+
+.env
+
+docs/Claudia_chat.pdf
