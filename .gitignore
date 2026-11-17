@@ -12,3 +12,8 @@ venv
 .env
 
 docs/Claudia_chat.pdf
+
+src/CNNClassifier/kaggle_glushko_rps_dataset/
+
+src/CNNClassifier/kaggle_moroney_rps_dataset/
+
