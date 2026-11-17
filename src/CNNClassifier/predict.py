@@ -7,7 +7,7 @@ import torch
 
 import torchvision.transforms as transforms
 
-from RPSCNN import RPSCNN
+from CNNClassifier.RPSCNN import RPSCNN
 
 
 LABEL_TO_CLS: dict[int, str] = {0: "rock", 1: "paper", 2: "scissors"}
@@ -19,7 +19,7 @@ class CNNClassifier:
     TRAIN_MEAN = (0.6577635407447815, 0.6078075766563416, 0.6027921438217163)
     TRAIN_STD = (0.3386232554912567, 0.36589863896369934, 0.36310645937919617)
 
-    def __init__(self, min_confidence: float = 0.7, trained_model_path: str = "models/rps_cnn.pth"):
+    def __init__(self, min_confidence: float = 0.7, trained_model_path: str = "CNNClassifier/models/rps_cnn.pth"):
         self.model = RPSCNN()
         self.model.load_state_dict(torch.load(trained_model_path))
         self.model.eval()
@@ -53,12 +53,10 @@ class CNNClassifier:
             return max_prob, f"uncertain - maybe {LABEL_TO_CLS[label]}?"
 
 
-classifier = CNNClassifier()
+if __name__ == "__main__":
 
-image1 = Image.open("predict_images/glu_4.png").convert("RGB")
-image2 = Image.open("predict_images/glu_13.png").convert("RGB")
-image3 = Image.open("predict_images/scissors01-003.png").convert("RGB")
+    classifier = CNNClassifier()
 
-print(classifier.predict(image1))
-print(classifier.predict(image2))
-print(classifier.predict(image3))
+    for image_path in os.listdir("CNNClassifier/predict_images"):
+        image = Image.open(os.path.join("CNNClassifier/predict_images", image_path)).convert("RGB")
+        print(image_path, classifier.predict(image))

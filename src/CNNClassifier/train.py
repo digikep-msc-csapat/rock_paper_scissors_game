@@ -29,8 +29,8 @@ import torchvision.transforms as transforms
 _HERE = os.path.dirname(os.path.abspath(__file__))
 
 DATASET_DIRS = [
-    os.path.join(_HERE, "kaggle_moroney_rps_dataset"),
-    os.path.join(_HERE, "kaggle_glushko_rps_dataset"),
+    os.path.join(_HERE, "CNNClassifier/kaggle_moroney_rps_dataset"),
+    os.path.join(_HERE, "CNNClassifier/kaggle_glushko_rps_dataset"),
 ]
 
 LABEL_TO_CLS: dict[int, str] = {0: "rock", 1: "paper", 2: "scissors"}
@@ -422,7 +422,7 @@ print(f"Test  batches         : {len(test_loader):,}")
 
 import torch.nn as nn
 
-from RPSCNN import RPSCNN
+from CNNClassifier.RPSCNN import RPSCNN
 
 # ─────────────────────────────────────────────────────────────────────────────
 # 11.  MODEL SUMMARY
