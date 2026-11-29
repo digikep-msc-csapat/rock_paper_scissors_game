@@ -80,3 +80,15 @@ Ehhez kommunikálnia kell az előző 4 komponenssel is:
 * Ha sikeres volt az osztálycímkék meghatározása, akkor megállapítja h ki nyert (vagy döntetlen volt) és növeli a nyertes pontszámát
   
 Ha a felhasználó vmilyen paramétert (pl. FPS, különbségkép határérték, kéz szegmentáláshoz alsó és felső határérték, CNN/MediaPipe Hands konfidencia határértéke) módosít, akkor a megfelelő komponensnek hívja meg a setter metódusát.
+
+
+## Telepítés
+
+```bash
+cd rock_paper_scissors_game
+python3.12 -m venv src/venv
+source src/venv/bin/activate
+pip install -r requirements.txt
+pip install -e .
+```
+
