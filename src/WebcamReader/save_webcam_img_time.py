@@ -1,11 +1,15 @@
 
-import cv2
+import cv2, os
+
+saved_img_idx = 0
+SAVE_DIR = os.path.join("WebcamReader", "saved_images", "mama_viragos_fal_mesterseges_feny", "all2")
+DELAY_IN_MS = 100
+
+# Lorant feher fal, scissors meg nincs atnezve 694 utan !!!!
 
 webcam = cv2.VideoCapture(0)
 
 cv2.namedWindow("webcam stream")
-
-saved_img_idx = 0
 
 while True:
 
@@ -20,15 +24,15 @@ while True:
     y_end = -y_start
     square_frame = frame[:,y_start:y_end,:]
 
+    # cv2.imshow("webcam stream", square_frame)
     cv2.imshow("webcam stream", square_frame)
 
-    k = cv2.waitKey(1)
+    k = cv2.waitKey(DELAY_IN_MS)
     if k%256 == 27: # ESC
         break
-    if k%256 == 32: # space
-        cv2.imwrite(f"WebcamReader/saved_images/{saved_img_idx:02}.png", square_frame)
-        print("image saved")
-        saved_img_idx += 1
+
+    cv2.imwrite(os.path.join(SAVE_DIR, f"{saved_img_idx:04}.png"), square_frame)
+    saved_img_idx += 1
 
 webcam.release()
 
