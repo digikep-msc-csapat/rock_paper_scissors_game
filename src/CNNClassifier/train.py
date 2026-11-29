@@ -1,175 +1,116 @@
 import os
 import numpy as np
-from PIL import Image
 
 import torch
 from torch.utils.data import Dataset, DataLoader
 
-import torchvision.transforms as transforms
+import torchvision.transforms.v2 as transforms
+from torchvision.io import decode_image, ImageReadMode, write_png
 
 
 # ─────────────────────────────────────────────────────────────────────────────
 # 1.  DATASET PATHS & LABEL MAPPING
 # ─────────────────────────────────────────────────────────────────────────────
-# Both datasets have been pre-downloaded and flattened to this structure:
+# All datasets follow this structure:
 #
-#   kaggle_moroney_rps_dataset/
+#   dataset_name/
 #       rock/       *.png
 #       paper/      *.png
 #       scissors/   *.png
-#
-#   kaggle_glushko_rps_dataset/
-#       rock/       *.png
-#       paper/      *.png
-#       scissors/   *.png
-#
-# Paths are expressed relative to this script's own directory so the code
-# works regardless of where the working directory is set at runtime.
 
-_HERE = os.path.dirname(os.path.abspath(__file__))
-
-DATASET_DIRS = [
-    os.path.join(_HERE, "CNNClassifier/kaggle_moroney_rps_dataset"),
-    os.path.join(_HERE, "CNNClassifier/kaggle_glushko_rps_dataset"),
+DATASETS_DIR = os.path.join("CNNClassifier", "datasets")
+DATASET_NAMES_TRAIN = [
+    'Lorant_feher_fal_vegyes_feny',
+    'Lorant_szurkeslilas_szonyeg_vegyes_feny',
+    'Lorant_vilagos_fa_termeszetes_feny',
+    'Mihaly_vilagoszold_fal_vegyes_feny',
+    'Vivi_narancs_fal_mesterseges_feny',
+    'Vivi_sotetbarna_pled_mesterseges_feny',
+    'kaggle_alexandre_donciu-julin',
 ]
+DATASET_NAMES_VAL = [
+    'mama_viragos_fal1_mesterseges_feny',
+    'mama_viragos_fal2_mesterseges_feny',
+]
+DATASET_NAMES_TEST = [
+    'kaggle_drgfreeman',
+    'kaggle_roman_glushko_glu_train',
+    'kaggle_roman_glushko_glu_val',
+    'kaggle_roman_glushko_nasmi',
+]
+DATASET_NAMES = DATASET_NAMES_TRAIN + DATASET_NAMES_VAL + DATASET_NAMES_TEST
+DATASET_DIRS = [os.path.join(DATASETS_DIR, dataset_dir) for dataset_dir in DATASET_NAMES]
 
-LABEL_TO_CLS: dict[int, str] = {0: "rock", 1: "paper", 2: "scissors"}
-CLS_TO_LABEL: dict[str, int] = {v: k for k, v in LABEL_TO_CLS.items()}
-
-
-# ─────────────────────────────────────────────────────────────────────────────
-# 2.  SCAN DATASET FOLDERS → flat list of (image_path, label) tuples
-# ─────────────────────────────────────────────────────────────────────────────
-# Each dataset root contains exactly three subdirectories named rock/, paper/,
-# scissors/ with only .png images inside — no recursion needed.
-
-def scan_dataset_folder(root: str) -> list[tuple[str, int]]:
-    """
-    Read all .png images from <root>/rock/, <root>/paper/, <root>/scissors/.
-    Returns a list of (absolute_image_path, integer_label) tuples.
-    """
-    samples: list[tuple[str, int]] = []
-    for cls, label in CLS_TO_LABEL.items():
-        cls_dir = os.path.join(root, cls)
-        for filename in os.listdir(cls_dir):
-            if filename.lower().endswith(".png"):
-                samples.append((os.path.join(cls_dir, filename), label))
-    return samples
-
-
-all_samples: list[tuple[str, int]] = []
-for dataset_dir in DATASET_DIRS:
-    dataset_samples = scan_dataset_folder(dataset_dir)
-    dataset_name    = os.path.basename(dataset_dir)
-    print(f"{dataset_name}: {len(dataset_samples):,} images")
-    for label, cls in LABEL_TO_CLS.items():
-        n = sum(1 for _, l in dataset_samples if l == label)
-        print(f"  {cls:>10}: {n:,}")
-    all_samples.extend(dataset_samples)
-
-print(f"\nTotal: {len(all_samples):,} images")
-for label, cls in LABEL_TO_CLS.items():
-    n = sum(1 for _, l in all_samples if l == label)
-    print(f"  {cls:>10}: {n:,}")
+CLASSES = ["rock", "paper", "scissors"]
+LABEL_TO_CLS = {0: "rock", 1: "paper", 2: "scissors"}
+CLS_TO_LABEL = {v: k for k, v in LABEL_TO_CLS.items()}
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# 3.  STRATIFIED SPLIT
-#
-#   • val  split: perfectly class-balanced (1:1:1 ratio)
-#   • test split: perfectly class-balanced (1:1:1 ratio)
-#   • train split: all remaining samples (may be slightly imbalanced;
-#                  handled by weighted CrossEntropyLoss during training)
-#
-#   n_per_class_per_split = floor(val_test_ratio * minority_class_count)
-#
-#   Using the minority class size as the reference ensures the balanced
-#   val/test sets are as large as possible without discarding any class.
+# 2.  GET CLASS BALANCED SUBSET OF EACH DATASET
 # ─────────────────────────────────────────────────────────────────────────────
 
-SEED = 42
+def get_cls_to_img_paths(dataset_dir: str) -> dict[str, list[str]]:
+    # Get img_paths for each class
+    return {
+        cls: [
+            os.path.join(dataset_dir, cls, filename) for filename in filter(lambda filename: filename.endswith(".png"), os.listdir(os.path.join(dataset_dir, cls)))
+        ] for cls in CLASSES
+    }
 
 
-def stratified_split(
-    samples: list[tuple[str, int]],
-    val_test_ratio: float = 0.10,
-    seed: int = SEED,
-) -> tuple[list, list, list]:
+SEED = 1234
+
+def class_balanced_subset(cls_to_img_paths: dict[str, list[str]], seed: int = SEED,) -> dict[str, list[str]]:
     """
-    Split *samples* into train / val / test.
-
-    Val and test are perfectly class-balanced:
-        n_per_class_per_split = floor(val_test_ratio * minority_class_count)
-
-    All remaining samples (after removing val + test) go to train.
-
-    Returns (train_samples, val_samples, test_samples).
+    Calculate min_class_count and randomly choose this many samples from each class.
     """
+
+    min_class_count = min(len(img_paths) for img_paths in cls_to_img_paths.values())
+
+    # Shuffle samples for each class
     rng = np.random.default_rng(seed)
+    for cls in CLASSES:
+        rng.shuffle(cls_to_img_paths[cls])
 
-    # Group indices by class label
-    class_indices: dict[int, list[int]] = {label: [] for label in LABEL_TO_CLS}
-    for idx, (_, label) in enumerate(samples):
-        class_indices[label].append(idx)
-
-    # Shuffle each group independently for reproducibility
-    for label in class_indices:
-        rng.shuffle(class_indices[label])
-
-    # Balanced val/test size is determined by the minority class
-    min_class_count = min(len(idxs) for idxs in class_indices.values())
-    n_per_class = int(min_class_count * val_test_ratio)
-
-    if n_per_class == 0:
-        raise ValueError(
-            f"val_test_ratio={val_test_ratio} is too small: "
-            f"minority class has only {min_class_count} samples."
-        )
-
-    train_indices: list[int] = []
-    val_indices:   list[int] = []
-    test_indices:  list[int] = []
-
-    for label, idxs in class_indices.items():
-        # First n_per_class → val, next n_per_class → test, rest → train
-        val_indices.extend(idxs[:n_per_class])
-        test_indices.extend(idxs[n_per_class: 2 * n_per_class])
-        train_indices.extend(idxs[2 * n_per_class:])
-
-    train_samples = [samples[i] for i in train_indices]
-    val_samples   = [samples[i] for i in val_indices]
-    test_samples  = [samples[i] for i in test_indices]
-
-    return train_samples, val_samples, test_samples
+    # Take first min_class_count samples from each class
+    return {
+        cls: img_paths[:min_class_count] for cls, img_paths in cls_to_img_paths.items()
+    }
 
 
-train_samples, val_samples, test_samples = stratified_split(all_samples)
+dataset_name_to_cls_to_img_paths: dict[str, dict[str, list[str]]] = {
+    dataset_name: get_cls_to_img_paths(dataset_dir) for dataset_name, dataset_dir in zip(DATASET_NAMES, DATASET_DIRS)
+}    
 
-print(f"\nSplit sizes:")
-print(f"  train: {len(train_samples):,}")
-print(f"  val  : {len(val_samples):,}")
-print(f"  test : {len(test_samples):,}")
+for dataset_name, cls_to_img_paths in dataset_name_to_cls_to_img_paths.items():
+    total = sum(len(img_paths) for img_paths in cls_to_img_paths.values())
+    print(f"{dataset_name}: {total:,} images")
+    for cls, img_paths in cls_to_img_paths.items():
+        print(f"  {cls:>10}: {len(img_paths):,}")
 
-print("\nPer-class counts in each split:")
-for split_name, split in [("train", train_samples), ("val", val_samples), ("test", test_samples)]:
-    counts = {cls: sum(1 for _, l in split if l == label) for label, cls in LABEL_TO_CLS.items()}
-    print(f"  {split_name:>6}: {counts}")
+    balanced_cls_to_img_paths = class_balanced_subset(cls_to_img_paths)
+    balanced_total = sum(len(img_paths) for img_paths in balanced_cls_to_img_paths.values())
+    print(f"balanced {dataset_name}: {balanced_total:,} images")
+    for cls, img_paths in balanced_cls_to_img_paths.items():
+        print(f"  {cls:>10}: {len(img_paths):,}")
+    print('\n')
+    dataset_name_to_cls_to_img_paths[dataset_name] = balanced_cls_to_img_paths
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# 4.  RPSDataset
+# 3.  RPSDataset + Create Train, Val, Test splits
 # ─────────────────────────────────────────────────────────────────────────────
 
 class RPSDataset(Dataset):
     """
     Lightweight Rock-Paper-Scissors dataset.
 
-    Stores only a list of (image_path, label) tuples; images are loaded
-    lazily from disk on each __getitem__ call, so memory usage during
-    splitting and setup is negligible.
+    Stores only a list of (img_path, label) tuples; images are loaded
+    lazily from disk on each __getitem__ call.
 
     Args:
-        samples:   list of (absolute_image_path, integer_label) tuples.
+        samples:   list of (image_path, integer_label) tuples.
         transform: optional torchvision transform applied to each PIL image.
     """
 
@@ -181,206 +122,93 @@ class RPSDataset(Dataset):
         return len(self.samples)
 
     def __getitem__(self, idx: int) -> tuple[torch.Tensor, int]:
-        path, label = self.samples[idx]
-        image = Image.open(path).convert("RGB")
+        img_path, label = self.samples[idx]
+        img = decode_image(img_path, mode=ImageReadMode.RGB)
         if self.transform:
-            image = self.transform(image)
-        return image, label
+            img = self.transform(img)
+        return img, label
 
 
-# Instantiate the three splits with a plain Resize + ToTensor transform for now.
-# Proper normalisation transforms (with mean/std computed on the train split)
-# will be assigned later, before training begins.
-_base_trafo = transforms.Compose([
-    transforms.Resize((64, 64)),
-    transforms.ToTensor(),
-])
-
-train_ds = RPSDataset(train_samples, transform=_base_trafo)
-val_ds   = RPSDataset(val_samples,   transform=_base_trafo)
-test_ds  = RPSDataset(test_samples,  transform=_base_trafo)
-
-print(f"\nRPSDataset sizes  →  train: {len(train_ds):,}  |  val: {len(val_ds):,}  |  test: {len(test_ds):,}")
+train_samples, val_samples, test_samples = [], [], []
+for split_samples, split_dataset_names in zip((train_samples, val_samples, test_samples), (DATASET_NAMES_TRAIN, DATASET_NAMES_VAL, DATASET_NAMES_TEST)):
+    for dataset_name in split_dataset_names:
+        for cls, img_paths in dataset_name_to_cls_to_img_paths[dataset_name].items():
+            split_samples.extend((img_path, CLS_TO_LABEL[cls]) for img_path in img_paths)
 
 
-# ─────────────────────────────────────────────────────────────────────────────
-# 5.  PER-CHANNEL MEAN & STD  (computed on the train split only)
-# ─────────────────────────────────────────────────────────────────────────────
-# We compute statistics only on the train split to avoid any information
-# leakage from the val/test splits into the normalisation parameters.
-# The same train-split statistics are then used to normalise all three splits.
-
-def compute_perchannel_mean_std(
-    dataset: RPSDataset,
-    batch_size: int = 256,
-    num_workers: int = 0,
-) -> tuple[list[float], list[float]]:
-    """
-    Compute per-channel mean and std over *dataset*.
-    Assumes images are (C, H, W) float tensors in [0, 1].
-    num_workers=0 is used by default because MPS/macOS can be unstable
-    with multiprocessing in DataLoader; increase if running on Linux/CUDA.
-    """
-    loader = DataLoader(dataset, batch_size=batch_size,
-                        shuffle=False, num_workers=num_workers)
-
-    mean = torch.zeros(3)
-    std  = torch.zeros(3)
-    n_samples = 0
-
-    for images, _ in loader:
-        b = images.size(0)
-        images = images.view(b, 3, -1)          # (B, C, H*W)
-        mean += images.mean(dim=[0, 2]) * b
-        std  += images.std(dim=[0, 2])  * b
-        n_samples += b
-
-    mean /= n_samples
-    std  /= n_samples
-    return mean.tolist(), std.tolist()
+for split_name, split_samples in zip(("train", "val", "test"), (train_samples, val_samples, test_samples)):
+    print(f"{split_name}: {len(split_samples):,} images")
+    for cls in CLASSES:
+        print(f"  {cls:>10}: {sum(1 for _, label in split_samples if label == CLS_TO_LABEL[cls]):,}")
 
 
-train_mean, train_std = compute_perchannel_mean_std(train_ds)
-print(train_mean)
-print(train_std)
-print(f"\nTrain mean (per channel): {[f'{v:.4f}' for v in train_mean]}")
-print(f"Train std  (per channel): {[f'{v:.4f}' for v in train_std]}")
+train_ds = RPSDataset(train_samples)
+val_ds = RPSDataset(val_samples)
+test_ds = RPSDataset(test_samples)
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# 6.  TRANSFORMS
+# 4.  TRANSFORMS
 # ─────────────────────────────────────────────────────────────────────────────
-# train transform: Resize → augmentation → ToTensor → Normalize
-# val/test transform: Resize → ToTensor → Normalize  (no augmentation)
-#
-# Augmentations chosen for hand gesture images:
-#   • ColorJitter     – lighting/colour invariance
-#   • RandomAffine    – position, scale, rotation invariance
-#   • RandomHorizontalFlip – a mirrored hand still shows the same gesture
 
-def build_trafo(
-    augment: bool,
-    mean: list[float],
-    std:  list[float],
-) -> transforms.Compose:
-    steps = [transforms.Resize((64, 64))]
+CNN_INPUT_SIZE = (128, 128)
 
-    if augment:
-        steps += [
-            transforms.ColorJitter(brightness=0.2, contrast=0.2, saturation=0.2),
-            transforms.RandomAffine(degrees=10, translate=(0.1, 0.1), scale=(0.9, 1.1)),
-            transforms.RandomHorizontalFlip(p=0.3),
-        ]
+IMAGENET_MEAN = (0.485, 0.456, 0.406)
+IMAGENET_STD = (0.229, 0.224, 0.225)
 
-    steps += [
-        transforms.ToTensor(),
-        transforms.Normalize(mean=mean, std=std),
-    ]
+resize_trafo = transforms.Resize(CNN_INPUT_SIZE, interpolation='lanczos', antialias=True)
+augment_trafos = [
+    transforms.RandomHorizontalFlip(p=0.25),
+    transforms.ColorJitter(
+        brightness=0.4,
+        contrast=0.4,
+        saturation=0.3,
+        hue=0.1
+    ),
+    transforms.RandomGrayscale(p=0.1),
+    transforms.GaussianNoise(mean=0.0, sigma=0.02)
+]
+float32_normalize_trafos = [
+    transforms.ToDtype(torch.float32, scale=True),
+    transforms.Normalize(mean=IMAGENET_MEAN, std=IMAGENET_STD)
+]
 
-    return transforms.Compose(steps)
+resize = transforms.Compose([resize_trafo])
+resize_augment = transforms.Compose([resize_trafo] + augment_trafos)
+train_trafo = transforms.Compose([resize_trafo] + augment_trafos + float32_normalize_trafos)
+eval_trafo = transforms.Compose([resize_trafo] + float32_normalize_trafos)
 
-
-train_trafo = build_trafo(augment=True,  mean=train_mean, std=train_std)
-val_trafo   = build_trafo(augment=False, mean=train_mean, std=train_std)
-test_trafo  = build_trafo(augment=False, mean=train_mean, std=train_std)
-
-# Assign the final transforms to each split dataset.
-# Because each RPSDataset owns its transform independently there is no
-# need for any deep-copy: simply set the attribute directly.
 train_ds.transform = train_trafo
-val_ds.transform   = val_trafo
-test_ds.transform  = test_trafo
+val_ds.transform = eval_trafo
+test_ds.transform = eval_trafo
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# 7.  BEFORE / AFTER AUGMENTATION PREVIEW
+# 5.  BEFORE / AFTER AUGMENTATION PREVIEW
 # ─────────────────────────────────────────────────────────────────────────────
-# For each class we randomly pick one image, open it twice, apply two
-# different transforms (plain resize vs. full augmentation + normalisation),
-# and show them side by side.
-#
-# Note: normalised tensors can have pixel values outside [0, 1], so we
-# clamp before displaying to avoid matplotlib colour clipping warnings.
 
-import matplotlib.pyplot as plt
-
-
-def show_augmentation_preview(
-    samples: list[tuple[str, int]],
-    train_trafo: transforms.Compose,
-    mean: list[float],
-    std:  list[float],
-    seed: int = SEED,
-) -> None:
+def create_before_after_augmentation_imgs(samples: list[tuple[str, int]], base_trafo: transforms, augment_trafo: transforms, output_dir: str, seed: int = SEED):
     rng = np.random.default_rng(seed)
-
-    # A display-only transform: resize and convert to tensor, but do NOT
-    # normalise, so pixel values stay in [0, 1] and colours look natural.
-    display_trafo = transforms.Compose([
-        transforms.Resize((64, 64)),
-        transforms.ToTensor(),
-    ])
-
-    fig, axes = plt.subplots(
-        nrows=len(LABEL_TO_CLS),
-        ncols=2,
-        figsize=(5, 3 * len(LABEL_TO_CLS)),
-    )
-
-    for row, (label, cls) in enumerate(LABEL_TO_CLS.items()):
-        cls_samples = [(p, l) for p, l in samples if l == label]
-        path, _ = cls_samples[int(rng.integers(len(cls_samples)))]
-        image = Image.open(path).convert("RGB")
-
-        before = display_trafo(image)                           # [0, 1] tensor
-
-        # Augmentation transform includes Normalize, so we de-normalise for
-        # display: pixel = (normalised_pixel * std) + mean
-        after_normalised = train_trafo(image)
-        std_t  = torch.tensor(std).view(3, 1, 1)
-        mean_t = torch.tensor(mean).view(3, 1, 1)
-        after  = (after_normalised * std_t + mean_t).clamp(0, 1)
-
-        axes[row, 0].imshow(before.permute(1, 2, 0).numpy())
-        axes[row, 0].set_title(f"{cls}  —  original")
-        axes[row, 0].axis("off")
-
-        axes[row, 1].imshow(after.permute(1, 2, 0).numpy())
-        axes[row, 1].set_title(f"{cls}  —  augmented")
-        axes[row, 1].axis("off")
-
-    plt.suptitle("Before vs. After Augmentation (one sample per class)", y=1.01)
-    plt.tight_layout()
-    plt.show()
+    rng.shuffle(samples)
+    cls_to_img_paths = {
+        cls: [img_path for img_path, label in samples if LABEL_TO_CLS[label] == cls][:10] for cls in CLASSES
+    }
+    for cls, img_paths in cls_to_img_paths.items():
+        imgs = [decode_image(img_path, mode=ImageReadMode.RGB) for img_path in img_paths]
+        before_imgs = [base_trafo(img) for img in imgs]
+        after_imgs = [augment_trafo(img) for img in imgs]
+        before_img = np.concat([img.permute(1, 2, 0).numpy() for img in before_imgs], axis=1)
+        after_img = np.concat([img.permute(1, 2, 0).numpy() for img in after_imgs], axis=1)
+        before_after_img = np.concat([before_img, after_img], axis=0)
+        write_png(torch.from_numpy(before_after_img).permute(2, 0, 1).contiguous(), os.path.join(output_dir, f"{cls}.png"))
 
 
-show_augmentation_preview(all_samples, train_trafo, train_mean, train_std)
+BEFORE_AFTER_AUGMENTATION_IMGS_DIR = os.path.join('CNNClassifier', 'before_after_augmentation_imgs')
+create_before_after_augmentation_imgs(samples=train_samples, base_trafo=resize, augment_trafo=resize_augment, output_dir=BEFORE_AFTER_AUGMENTATION_IMGS_DIR)
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# 8.  CLASS WEIGHTS  (for weighted CrossEntropyLoss)
-# ─────────────────────────────────────────────────────────────────────────────
-# Weights are computed from train labels only.
-# Formula used by sklearn 'balanced': w_c = n_total / (n_classes * n_c)
-
-from sklearn.utils.class_weight import compute_class_weight
-
-train_labels = [label for _, label in train_samples]
-
-class_weights_np = compute_class_weight(
-    class_weight="balanced",
-    classes=np.array(sorted(LABEL_TO_CLS.keys())),
-    y=np.array(train_labels),
-)
-class_weights = torch.tensor(class_weights_np, dtype=torch.float32)
-
-print("\nClass weights for CrossEntropyLoss:")
-for label, cls in LABEL_TO_CLS.items():
-    print(f"  {cls:>10} (label {label}): {class_weights[label]:.4f}")
-
-
-# ─────────────────────────────────────────────────────────────────────────────
-# 9.  DATALOADERS
+# 6.  DATALOADERS
 # ─────────────────────────────────────────────────────────────────────────────
 
 BATCH_SIZE  = 32
@@ -396,51 +224,26 @@ print(f"Val   batches         : {len(val_loader):,}")
 print(f"Test  batches         : {len(test_loader):,}")
 
 
-# ─────────────────────────────────────────────────────────────────────────────
-# 10.  CNN MODEL  —  RPS_CNN
-# ─────────────────────────────────────────────────────────────────────────────
-# Architecture for fixed 64×64 RGB input:
-#
-#   Input            (B,   3, 64, 64)
-#   ── ConvBlock 1 ──────────────────────────────────────────────────────────
-#   Conv2d(  3→ 32, k=5, pad=2)  BN  ReLU
-#   Conv2d( 32→ 64, k=5, pad=2)  BN  ReLU
-#   MaxPool2d(2)                               → (B,  64, 32, 32)
-#   ── ConvBlock 2 ──────────────────────────────────────────────────────────
-#   Conv2d( 64→128, k=5, pad=2)  BN  ReLU
-#   Conv2d(128→256, k=5, pad=2)  BN  ReLU
-#   MaxPool2d(2)                               → (B, 256, 16, 16)
-#   ── Spatial compression ──────────────────────────────────────────────────
-#   MaxPool2d(2)                               → (B, 256,  8,  8)
-#   Flatten                                    → (B, 16384)
-#   ── Classifier ───────────────────────────────────────────────────────────
-#   Linear(16384 → 512)  BN1d  ReLU  Dropout(p)
-#   Linear(  512 →   3)
-#
-# No AdaptiveAvgPool2d: the architecture is intentionally tied to 64×64 input.
-# A 3rd MaxPool2d(2) replaces it, reducing 16×16 → 8×8 explicitly.
 
+# ─────────────────────────────────────────────────────────────────────────────
+# 7.  IMPORT CNN MODEL, PRINT SUMMARY
+# ─────────────────────────────────────────────────────────────────────────────
+
+from CNNClassifier.CNN import CNN
 import torch.nn as nn
-
-from CNNClassifier.RPSCNN import RPSCNN
-
-# ─────────────────────────────────────────────────────────────────────────────
-# 11.  MODEL SUMMARY
-# ─────────────────────────────────────────────────────────────────────────────
-
 
 from torchinfo import summary
 
-_model_for_summary = RPSCNN()
+model = CNN()
 summary(
-    _model_for_summary,
-    input_size=(1, 3, 64, 64),
+    model,
+    input_size=(1, 3, *CNN_INPUT_SIZE),
     col_names=["input_size", "output_size", "num_params", "kernel_size"],
 )
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# 12.  TRAINING & EVALUATION UTILITIES
+# 8.  TRAINING & EVALUATION UTILITIES
 # ─────────────────────────────────────────────────────────────────────────────
 
 import time
@@ -583,7 +386,7 @@ def train_model(
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# 13.  LEARNING CURVE PLOT
+# 9.  LEARNING CURVE PLOT
 # ─────────────────────────────────────────────────────────────────────────────
 
 def plot_learning_curves(results: dict[str, list]) -> None:
@@ -613,12 +416,12 @@ def plot_learning_curves(results: dict[str, list]) -> None:
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# 14.  TRAINING RUN
+# 10.  TRAINING RUN
 # ─────────────────────────────────────────────────────────────────────────────
 
 EPOCHS       = 20
 LEARNING_RATE = 1e-3
-DROPOUT_RATE  = 0.4
+DROPOUT_RATE  = 0.3
 
 device = (
     "mps"  if torch.backends.mps.is_available() else
@@ -629,9 +432,9 @@ print(f"\nUsing device: {device}")
 
 set_seed(SEED)
 
-model     = RPSCNN(dropout_rate=DROPOUT_RATE).to(device)
+model     = CNN(dropout_rate=DROPOUT_RATE).to(device)
 optimizer = torch.optim.Adam(model.parameters(), lr=LEARNING_RATE)
-loss_fn   = nn.CrossEntropyLoss(weight=class_weights.to(device))
+loss_fn   = nn.CrossEntropyLoss()
 
 results_train: dict[str, list] = {
     "epoch":          [],
@@ -649,14 +452,14 @@ train_model(model, train_loader, val_loader, optimizer, loss_fn, EPOCHS, device,
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# 15.  PLOT LEARNING CURVES
+# 11.  PLOT LEARNING CURVES
 # ─────────────────────────────────────────────────────────────────────────────
 
 plot_learning_curves(results_train)
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# 16.  TEST SET EVALUATION  +  CONFUSION MATRIX
+# 12.  TEST SET EVALUATION  +  CONFUSION MATRIX
 # ─────────────────────────────────────────────────────────────────────────────
 
 results_test: dict[str, list] = {
@@ -671,7 +474,7 @@ eval_model(model, test_loader, loss_fn, device, results_test, "test", LABEL_TO_C
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# 17.  SAVE RESULTS & MODEL
+# 13.  SAVE RESULTS & MODEL
 # ─────────────────────────────────────────────────────────────────────────────
 
 import pandas as pd
@@ -681,7 +484,9 @@ os.makedirs("models",  exist_ok=True)
 
 pd.DataFrame(results_train).to_csv("results/results_train_rps_cnn.csv", index=False)
 pd.DataFrame(results_test).to_csv("results/results_test_rps_cnn.csv",   index=False)
-torch.save(model.state_dict(), "models/rps_cnn.pth")
+
+model.to('cpu')
+torch.save(model.state_dict(), "models/trained_cnn.pth")
 
 print("\nResults saved to results/")
-print("Model saved to models/rps_cnn.pth")
+print("Model saved to models/trained_cnn.pth")
