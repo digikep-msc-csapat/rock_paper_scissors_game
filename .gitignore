@@ -13,7 +13,9 @@ venv
 
 docs/Claudia_chat.pdf
 
-src/CNNClassifier/kaggle_glushko_rps_dataset/
+src/CNNClassifier/datasets/
 
-src/CNNClassifier/kaggle_moroney_rps_dataset/
+src/WebcamReader/saved_images/
+
+src/photos/
 
