@@ -85,9 +85,9 @@ Ha a felhasználó vmilyen paramétert (pl. FPS, különbségkép határérték,
 ## Telepítés
 
 ```bash
-cd rock_paper_scissors_game
-python3.12 -m venv src/venv
-source src/venv/bin/activate
+cd rock_paper_scissors_game/src
+python3.12 -m venv venv
+source venv/bin/activate
 pip install -r requirements.txt
 pip install -e .
 ```
