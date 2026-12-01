@@ -4,7 +4,7 @@ import torch.nn as nn
 
 class CNN(nn.Module):
 
-    def __init__(self, dropout_rate: float):
+    def __init__(self, dropout_rate: float = 0.3):
         super().__init__()
 
         # input: 3 x 128 x 128
