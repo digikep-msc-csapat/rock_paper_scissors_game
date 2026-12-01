@@ -1,6 +1,6 @@
 import os
 import numpy as np
-import pyplot as plt
+from matplotlib import pyplot as plt
 
 import torch
 from torch.utils.data import Dataset, DataLoader
