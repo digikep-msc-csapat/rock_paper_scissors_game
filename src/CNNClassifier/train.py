@@ -114,7 +114,7 @@ class RPSDataset(Dataset):
         transform: optional torchvision transform applied to each PIL image.
     """
 
-    def __init__(self, samples: list[tuple[str, int]], transform=None):
+    def __init__(self, samples: list[tuple[str, int]], transform: transforms.Compose):
         self.samples   = samples
         self.transform = transform
 
@@ -142,11 +142,6 @@ for split_name, split_samples in zip(("train", "val", "test"), (train_samples, v
         print(f"  {cls:>10}: {sum(1 for _, label in split_samples if label == CLS_TO_LABEL[cls]):,}")
 
 
-train_ds = RPSDataset(train_samples)
-val_ds = RPSDataset(val_samples)
-test_ds = RPSDataset(test_samples)
-
-
 # ─────────────────────────────────────────────────────────────────────────────
 # 4.  TRANSFORMS
 # ─────────────────────────────────────────────────────────────────────────────
@@ -156,8 +151,8 @@ CNN_INPUT_SIZE = (128, 128)
 IMAGENET_MEAN = (0.485, 0.456, 0.406)
 IMAGENET_STD = (0.229, 0.224, 0.225)
 
-resize_trafo = transforms.Resize(CNN_INPUT_SIZE, interpolation='lanczos', antialias=True)
-augment_trafos = [
+resize = transforms.Resize(CNN_INPUT_SIZE, interpolation='lanczos', antialias=True)
+augmentations = [
     transforms.RandomHorizontalFlip(p=0.25),
     transforms.ColorJitter(
         brightness=0.4,
@@ -168,26 +163,27 @@ augment_trafos = [
     transforms.RandomGrayscale(p=0.1),
     transforms.GaussianNoise(mean=0.0, sigma=0.02)
 ]
-float32_normalize_trafos = [
+float32_normalize = [
     transforms.ToDtype(torch.float32, scale=True),
     transforms.Normalize(mean=IMAGENET_MEAN, std=IMAGENET_STD)
 ]
 
-resize = transforms.Compose([resize_trafo])
-resize_augment = transforms.Compose([resize_trafo] + augment_trafos)
-train_trafo = transforms.Compose([resize_trafo] + augment_trafos + float32_normalize_trafos)
-eval_trafo = transforms.Compose([resize_trafo] + float32_normalize_trafos)
+resize_trafo = transforms.Compose([resize])
+resize_augment_trafo = transforms.Compose([resize] + augmentations)
+train_trafo = transforms.Compose([resize] + augmentations + float32_normalize)
+eval_trafo = transforms.Compose([resize] + float32_normalize)
 
-train_ds.transform = train_trafo
-val_ds.transform = eval_trafo
-test_ds.transform = eval_trafo
+
+train_ds = RPSDataset(train_samples, train_trafo)
+val_ds = RPSDataset(val_samples, eval_trafo)
+test_ds = RPSDataset(test_samples, eval_trafo)
 
 
 # ─────────────────────────────────────────────────────────────────────────────
 # 5.  BEFORE / AFTER AUGMENTATION PREVIEW
 # ─────────────────────────────────────────────────────────────────────────────
 
-def create_before_after_augmentation_imgs(samples: list[tuple[str, int]], base_trafo: transforms, augment_trafo: transforms, output_dir: str, seed: int = SEED):
+def create_before_after_augmentation_imgs(samples: list[tuple[str, int]], base_trafo: transforms.Compose, augment_trafo: transforms.Compose, output_dir: str, seed: int = SEED):
     rng = np.random.default_rng(seed)
     rng.shuffle(samples)
     cls_to_img_paths = {
@@ -204,15 +200,16 @@ def create_before_after_augmentation_imgs(samples: list[tuple[str, int]], base_t
 
 
 BEFORE_AFTER_AUGMENTATION_IMGS_DIR = os.path.join('CNNClassifier', 'before_after_augmentation_imgs')
-create_before_after_augmentation_imgs(samples=train_samples, base_trafo=resize, augment_trafo=resize_augment, output_dir=BEFORE_AFTER_AUGMENTATION_IMGS_DIR)
-
+create_before_after_augmentation_imgs(samples=train_samples, base_trafo=resize_trafo, augment_trafo=resize_augment_trafo, output_dir=BEFORE_AFTER_AUGMENTATION_IMGS_DIR)
 
 # ─────────────────────────────────────────────────────────────────────────────
 # 6.  DATALOADERS
 # ─────────────────────────────────────────────────────────────────────────────
 
 BATCH_SIZE  = 32
-NUM_WORKERS = 0   # keep at 0 for MPS/macOS stability
+NUM_WORKERS = os.cpu_count() // 2 # keep at 0 for MPS/macOS stability
+print('num workers:', NUM_WORKERS)
+
 
 train_loader = DataLoader(train_ds, batch_size=BATCH_SIZE, shuffle=True,  num_workers=NUM_WORKERS)
 val_loader   = DataLoader(val_ds,   batch_size=BATCH_SIZE, shuffle=False, num_workers=NUM_WORKERS)
@@ -264,9 +261,46 @@ def set_seed(seed: int) -> None:
 
 def format_elapsed_time(start_time: float) -> str:
     elapsed = time.time() - start_time
-    h, rem  = divmod(elapsed, 3600)
-    m, s    = divmod(rem, 60)
-    return f"{int(h):02}:{int(m):02}:{int(s):02}"
+    hours, remainder = divmod(elapsed, 3600)
+    minutes, seconds = divmod(remainder, 60)
+    return f"{int(hours):02}:{int(minutes):02}:{int(seconds):02}"
+
+
+def calc_results(
+    mode: Literal["train", "val", "test"],
+    total_loss: float,
+    num_batches: int,
+    all_labels: list[int],
+    all_preds: list[int]
+):
+
+    loss = total_loss / num_batches
+    accuracy  = accuracy_score(all_labels, all_preds)
+    results = {
+        f"{mode}_loss": loss,
+        f"{mode}_accuracy": accuracy
+    }
+
+    if mode != "train":
+        recall    = recall_score(all_labels, all_preds, average="macro", zero_division=0)
+        precision = precision_score(all_labels, all_preds, average="macro", zero_division=0)
+        f1        = f1_score(all_labels, all_preds, average="macro", zero_division=0)
+        results[f"{mode}_recall"] = recall
+        results[f"{mode}_precision"] = precision
+        results[f"{mode}_f1"] = f1
+
+    return results
+
+
+
+def append_results(results: dict[str, list[int|float]], new_results: dict[str, float]):
+    for k, v in new_results.items():
+        results[k].append(v)
+
+
+def print_latest_results(results: dict[str, list[int|float]]):
+    for k, v in results.items():
+        print(f"{k:<10}: {v if isinstance(v, int) else f'{v:.4f}'}")
 
 
 def eval_model(
@@ -277,9 +311,7 @@ def eval_model(
     results:     dict[str, list],
     mode:        Literal["val", "test"],
     label_to_cls: dict[int, str] | None = None,
-) -> None:
-    if mode == "test" and label_to_cls is None:
-        raise ValueError("label_to_cls must be provided for test mode")
+):
 
     model.eval()
     all_preds:  list[int] = []
@@ -298,12 +330,15 @@ def eval_model(
     all_preds  = np.array(all_preds)
     all_labels = np.array(all_labels)
 
+    # calc_results(prefix: Literal["train", "val", "test"], total_loss, num_batches, all_preds, all_labels)
     loss      = total_loss / len(dataloader)
     accuracy  = accuracy_score(all_labels, all_preds)
     recall    = recall_score(all_labels, all_preds, average="macro", zero_division=0)
     precision = precision_score(all_labels, all_preds, average="macro", zero_division=0)
     f1        = f1_score(all_labels, all_preds, average="macro", zero_division=0)
 
+    # print_results(results)
+    # save_results(results)
     print(f"  {mode}_loss     : {loss:.4f}")
     print(f"  {mode}_accuracy : {accuracy:.4f}")
     print(f"  {mode}_recall   : {recall:.4f}")
@@ -410,7 +445,6 @@ def plot_learning_curves(results: dict[str, list]) -> None:
     ax2.legend()
     ax2.grid(True)
 
-    plt.suptitle("Learning Curves")
     plt.tight_layout()
     plt.show()
 
@@ -419,9 +453,10 @@ def plot_learning_curves(results: dict[str, list]) -> None:
 # 10.  TRAINING RUN
 # ─────────────────────────────────────────────────────────────────────────────
 
-EPOCHS       = 20
-LEARNING_RATE = 1e-3
-DROPOUT_RATE  = 0.3
+EPOCHS       = 15
+LEARNING_RATE = 1e-4
+DROPOUT_RATE  = 0.4
+WEIGHT_DECAY = 1e-4
 
 device = (
     "mps"  if torch.backends.mps.is_available() else
@@ -433,7 +468,7 @@ print(f"\nUsing device: {device}")
 set_seed(SEED)
 
 model     = CNN(dropout_rate=DROPOUT_RATE).to(device)
-optimizer = torch.optim.Adam(model.parameters(), lr=LEARNING_RATE)
+optimizer = torch.optim.Adam(model.parameters(), lr=LEARNING_RATE, weight_decay=WEIGHT_DECAY)
 loss_fn   = nn.CrossEntropyLoss()
 
 results_train: dict[str, list] = {

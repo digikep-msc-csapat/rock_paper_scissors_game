@@ -4,7 +4,7 @@ import torch.nn as nn
 
 class CNN(nn.Module):
 
-    def __init__(self, dropout_rate: float = 0.3):
+    def __init__(self, dropout_rate: float):
         super().__init__()
 
         # input: 3 x 128 x 128
@@ -38,33 +38,22 @@ class CNN(nn.Module):
             nn.MaxPool2d(2), # 256 x 16 x 16
         )
 
-        self.conv_block4 = nn.Sequential(
-            nn.Conv2d(256, 512, kernel_size=3, padding=1, bias=False),
-            nn.BatchNorm2d(512),
-            nn.ReLU(),
-            nn.Conv2d(512, 512, kernel_size=3, padding=1, bias=False),
-            nn.BatchNorm2d(512),
-            nn.ReLU(),
-            nn.MaxPool2d(2), # 512 x 8 x 8
-        )
-
         self.pool_flatten = nn.Sequential(
-            nn.AdaptiveAvgPool2d(1), # 512 x 1 x 1
-            nn.Flatten(), # 512
+            nn.AdaptiveAvgPool2d(1), # 256 x 1 x 1
+            nn.Flatten(), # 256
         )
 
         self.classifier = nn.Sequential(
-            nn.Linear(512, 256),
-            nn.BatchNorm1d(256),
+            nn.Linear(256, 128),
+            nn.BatchNorm1d(128),
             nn.ReLU(),
             nn.Dropout(dropout_rate),
-            nn.Linear(256, 3),
+            nn.Linear(128, 3),
         )
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         x = self.conv_block1(x)
         x = self.conv_block2(x)
         x = self.conv_block3(x)
-        x = self.conv_block4(x)
         x = self.pool_flatten(x)
         return self.classifier(x)
