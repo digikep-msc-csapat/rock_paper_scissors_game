@@ -1,4 +1,43 @@
+
+DATASET_NAMES_TRAIN = [
+    'Lorant_feher_fal_vegyes_feny',
+    'Lorant_vilagos_fa_termeszetes_feny',
+    'Lorant_szurkeslilas_szonyeg_vegyes_feny',
+    'Mihaly_vilagoszold_fal_vegyes_feny',
+    'Vivi_narancs_fal_mesterseges_feny',
+    'Vivi_sotetbarna_pled_mesterseges_feny',
+    'kaggle_alexandre_donciu-julin'
+]
+DATASET_NAMES_VAL = [
+    'mama_viragos_fal1_mesterseges_feny',
+    'mama_viragos_fal2_mesterseges_feny'
+]
+DATASET_NAMES_TEST = [
+    'kaggle_drgfreeman',
+    'kaggle_roman_glushko_glu_train',
+    'kaggle_roman_glushko_glu_val',
+    'kaggle_roman_glushko_nasmi'
+]
+
+train: 33,738 images (ratio: 0.87)
+        rock: 11,246
+       paper: 11,246
+    scissors: 11,246
+val: 2,199 images (ratio: 0.06)
+        rock: 733
+       paper: 733
+    scissors: 733
+test: 2,859 images (ratio: 0.07)
+        rock: 953
+       paper: 953
+    scissors: 953
+
 Using device: cpu
+
+CONV_LAYERS = 4
+TRAINABLE_PARAMS = 4.7M
+LEARNING_RATE = 1e-3
+DROPOUT_RATE  = 0.3
 
 Epoch 1/10
   train_loss    : 1.0160

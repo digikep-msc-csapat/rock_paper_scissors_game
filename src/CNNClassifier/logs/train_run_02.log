@@ -1,0 +1,182 @@
+
+DATASET_NAMES_TRAIN = [
+    'Lorant_feher_fal_vegyes_feny',
+    'Lorant_vilagos_fa_termeszetes_feny',
+    'Lorant_szurkeslilas_szonyeg_vegyes_feny',
+    'Mihaly_vilagoszold_fal_vegyes_feny',
+    'Vivi_narancs_fal_mesterseges_feny',
+    'Vivi_sotetbarna_pled_mesterseges_feny',
+    'kaggle_alexandre_donciu-julin'
+]
+DATASET_NAMES_VAL = [
+    'mama_viragos_fal1_mesterseges_feny',
+    'mama_viragos_fal2_mesterseges_feny'
+]
+DATASET_NAMES_TEST = [
+    'kaggle_drgfreeman',
+    'kaggle_roman_glushko_glu_train',
+    'kaggle_roman_glushko_glu_val',
+    'kaggle_roman_glushko_nasmi'
+]
+
+train: 33,738 images (ratio: 0.87)
+        rock: 11,246
+       paper: 11,246
+    scissors: 11,246
+val: 2,199 images (ratio: 0.06)
+        rock: 733
+       paper: 733
+    scissors: 733
+test: 2,859 images (ratio: 0.07)
+        rock: 953
+       paper: 953
+    scissors: 953
+
+Using device: cpu
+
+CONV_LAYERS = 3
+TRAINABLE_PARAMS = 1.2M
+LEARNING_RATE = 1e-4
+DROPOUT_RATE  = 0.4
+WEIGHT_DECAY = 1e-4
+
+Epoch 1/15
+  train_loss    : 0.7907
+  train_accuracy: 0.6368
+  val_loss     : 1.7330
+  val_accuracy : 0.5052
+  val_recall   : 0.5052
+  val_precision: 0.6614
+  val_f1       : 0.4133
+  elapsed       : 01:39:40
+
+Epoch 2/15
+  train_loss    : 0.3640
+  train_accuracy: 0.8659
+  val_loss     : 1.4559
+  val_accuracy : 0.5734
+  val_recall   : 0.5734
+  val_precision: 0.3950
+  val_f1       : 0.4589
+  elapsed       : 03:20:08
+
+Epoch 3/15
+  train_loss    : 0.2368
+  train_accuracy: 0.9174
+  val_loss     : 0.9544
+  val_accuracy : 0.6467
+  val_recall   : 0.6467
+  val_precision: 0.7233
+  val_f1       : 0.6403
+  elapsed       : 05:01:31
+
+Epoch 4/15
+  train_loss    : 0.1760
+  train_accuracy: 0.9383
+  val_loss     : 1.0696
+  val_accuracy : 0.6630
+  val_recall   : 0.6630
+  val_precision: 0.7702
+  val_f1       : 0.6472
+  elapsed       : 06:43:11
+
+Epoch 5/15
+  train_loss    : 0.1413
+  train_accuracy: 0.9513
+  val_loss     : 1.2367
+  val_accuracy : 0.6453
+  val_recall   : 0.6453
+  val_precision: 0.7539
+  val_f1       : 0.5498
+  elapsed       : 08:24:55
+
+Epoch 6/15
+  train_loss    : 0.1156
+  train_accuracy: 0.9603
+  val_loss     : 1.4787
+  val_accuracy : 0.5985
+  val_recall   : 0.5985
+  val_precision: 0.5380
+  val_f1       : 0.4913
+  elapsed       : 10:07:13
+
+Epoch 7/15
+  train_loss    : 0.1036
+  train_accuracy: 0.9640
+  val_loss     : 2.2343
+  val_accuracy : 0.5675
+  val_recall   : 0.5675
+  val_precision: 0.6875
+  val_f1       : 0.5435
+  elapsed       : 11:48:50
+
+Epoch 8/15
+  train_loss    : 0.0861
+  train_accuracy: 0.9711
+  val_loss     : 0.9836
+  val_accuracy : 0.7153
+  val_recall   : 0.7153
+  val_precision: 0.7556
+  val_f1       : 0.7116
+  elapsed       : 13:30:37
+
+Epoch 9/15
+  train_loss    : 0.0801
+  train_accuracy: 0.9732
+  val_loss     : 5.1258
+  val_accuracy : 0.3911
+  val_recall   : 0.3911
+  val_precision: 0.4513
+  val_f1       : 0.2727
+  elapsed       : 15:12:17
+
+Epoch 10/15
+  train_loss    : 0.0701
+  train_accuracy: 0.9761
+  val_loss     : 1.4001
+  val_accuracy : 0.5916
+  val_recall   : 0.5916
+  val_precision: 0.7377
+  val_f1       : 0.5823
+  elapsed       : 16:54:25
+
+Epoch 11/15
+  train_loss    : 0.0623
+  train_accuracy: 0.9798
+  val_loss     : 1.2198
+  val_accuracy : 0.6990
+  val_recall   : 0.6990
+  val_precision: 0.7538
+  val_f1       : 0.7018
+  elapsed       : 18:36:33
+
+Epoch 12/15
+  train_loss    : 0.0598
+  train_accuracy: 0.9800
+  val_loss     : 2.0689
+  val_accuracy : 0.5339
+  val_recall   : 0.5339
+  val_precision: 0.7371
+  val_f1       : 0.4999
+  elapsed       : 20:19:03
+
+Epoch 13/15
+  train_loss    : 0.0526
+  train_accuracy: 0.9821
+  val_loss     : 2.6624
+  val_accuracy : 0.5944
+  val_recall   : 0.5944
+  val_precision: 0.7755
+  val_f1       : 0.4896
+  elapsed       : 22:01:27
+
+Epoch 14/15
+  train_loss    : 0.0521
+  train_accuracy: 0.9825
+  val_loss     : 4.3604
+  val_accuracy : 0.5780
+  val_recall   : 0.5780
+  val_precision: 0.4714
+  val_f1       : 0.4841
+  elapsed       : 23:43:41
+  

@@ -34,9 +34,9 @@ print(f"\nUsing device: {device}")
 
 class CNNClassifier:
 
-    def __init__(self, trained_model_path: str = os.path.join('CNNClassifier', 'models', 'trained_cnn.pth'), min_confidence: float = 0.7, device: str = device):
+    def __init__(self, model_checkpoint_path: str = os.path.join('CNNClassifier', 'models', 'trained_cnn.pth'), min_confidence: float = 0.7, device: str = device):
         self.model = CNN(dropout_rate=DROPOUT_RATE)
-        self.model.load_state_dict(torch.load(trained_model_path))
+        self.model.load_state_dict(torch.load(model_checkpoint_path, map_location=device))
         self.model.to(device)
         self.model.eval()
         

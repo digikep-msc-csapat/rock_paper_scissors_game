@@ -1,6 +1,8 @@
+
 import os
 import numpy as np
 from matplotlib import pyplot as plt
+import pandas as pd
 
 import torch
 from torch.utils.data import Dataset, DataLoader
@@ -9,9 +11,9 @@ import torchvision.transforms.v2 as transforms
 from torchvision.io import decode_image, ImageReadMode, write_png
 
 
-# ─────────────────────────────────────────────────────────────────────────────
+# ----------------------------------------------
 # 1.  DATASET PATHS & LABEL MAPPING
-# ─────────────────────────────────────────────────────────────────────────────
+# ----------------------------------------------
 # All datasets follow this structure:
 #
 #   dataset_name/
@@ -20,6 +22,33 @@ from torchvision.io import decode_image, ImageReadMode, write_png
 #       scissors/   *.png
 
 DATASETS_DIR = os.path.join("CNNClassifier", "datasets")
+
+
+# 1. split
+"""
+DATASET_NAMES_TRAIN = [
+    'Lorant_feher_fal_vegyes_feny',
+    'Lorant_vilagos_fa_termeszetes_feny',
+    'Lorant_szurkeslilas_szonyeg_vegyes_feny',
+    'Mihaly_vilagoszold_fal_vegyes_feny',
+    'Vivi_narancs_fal_mesterseges_feny',
+    'Vivi_sotetbarna_pled_mesterseges_feny',
+    'kaggle_alexandre_donciu-julin'
+]
+DATASET_NAMES_VAL = [
+    'mama_viragos_fal1_mesterseges_feny',
+    'mama_viragos_fal2_mesterseges_feny'
+]
+DATASET_NAMES_TEST = [
+    'kaggle_drgfreeman',
+    'kaggle_roman_glushko_glu_train',
+    'kaggle_roman_glushko_glu_val',
+    'kaggle_roman_glushko_nasmi'
+]
+"""
+
+
+# 2. split
 DATASET_NAMES_TRAIN = [
     'Lorant_feher_fal_vegyes_feny',
     'Lorant_vilagos_fa_termeszetes_feny',
@@ -35,6 +64,21 @@ DATASET_NAMES_VAL = [
 DATASET_NAMES_TEST = [
     'Mihaly_vilagoszold_fal_vegyes_feny'
 ]
+
+
+# split for testing purposes only
+"""
+DATASET_NAMES_TRAIN = [
+    'kaggle_alexandre_donciu-julin'
+]
+DATASET_NAMES_VAL = [
+    'kaggle_roman_glushko_glu_val'
+]
+DATASET_NAMES_TEST = [
+    'kaggle_roman_glushko_nasmi'
+]
+"""
+
 DATASET_NAMES = DATASET_NAMES_TRAIN + DATASET_NAMES_VAL + DATASET_NAMES_TEST
 DATASET_DIRS = [os.path.join(DATASETS_DIR, dataset_dir) for dataset_dir in DATASET_NAMES]
 
@@ -43,9 +87,9 @@ LABEL_TO_CLS = {0: "rock", 1: "paper", 2: "scissors"}
 CLS_TO_LABEL = {v: k for k, v in LABEL_TO_CLS.items()}
 
 
-# ─────────────────────────────────────────────────────────────────────────────
+# ----------------------------------------------
 # 2.  GET CLASS BALANCED SUBSET OF EACH DATASET
-# ─────────────────────────────────────────────────────────────────────────────
+# ----------------------------------------------
 
 def get_cls_to_img_paths(dataset_dir: str) -> dict[str, list[str]]:
     # Get img_paths for each class
@@ -95,9 +139,9 @@ for dataset_name, cls_to_img_paths in dataset_name_to_cls_to_img_paths.items():
     dataset_name_to_cls_to_img_paths[dataset_name] = balanced_cls_to_img_paths
 
 
-# ─────────────────────────────────────────────────────────────────────────────
+# ----------------------------------------------
 # 3.  RPSDataset + Create Train, Val, Test splits
-# ─────────────────────────────────────────────────────────────────────────────
+# ----------------------------------------------
 
 class RPSDataset(Dataset):
     """
@@ -140,9 +184,9 @@ for split_name, split_samples in zip(("train", "val", "test"), (train_samples, v
         print(f"  {cls:>10}: {sum(1 for _, label in split_samples if label == CLS_TO_LABEL[cls]):,}")
 
 
-# ─────────────────────────────────────────────────────────────────────────────
+# ----------------------------------------------
 # 4.  TRANSFORMS
-# ─────────────────────────────────────────────────────────────────────────────
+# ----------------------------------------------
 
 CNN_INPUT_SIZE = (128, 128)
 
@@ -177,9 +221,9 @@ val_ds = RPSDataset(val_samples, eval_trafo)
 test_ds = RPSDataset(test_samples, eval_trafo)
 
 
-# ─────────────────────────────────────────────────────────────────────────────
+# ----------------------------------------------
 # 5.  BEFORE / AFTER AUGMENTATION PREVIEW
-# ─────────────────────────────────────────────────────────────────────────────
+# ----------------------------------------------
 
 def create_before_after_augmentation_imgs(samples: list[tuple[str, int]], base_trafo: transforms.Compose, augment_trafo: transforms.Compose, output_dir: str, seed: int = SEED):
     rng = np.random.default_rng(seed)
@@ -200,12 +244,13 @@ def create_before_after_augmentation_imgs(samples: list[tuple[str, int]], base_t
 BEFORE_AFTER_AUGMENTATION_IMGS_DIR = os.path.join('CNNClassifier', 'before_after_augmentation_imgs')
 create_before_after_augmentation_imgs(samples=train_samples, base_trafo=resize_trafo, augment_trafo=resize_augment_trafo, output_dir=BEFORE_AFTER_AUGMENTATION_IMGS_DIR)
 
-# ─────────────────────────────────────────────────────────────────────────────
+# ----------------------------------------------
 # 6.  DATALOADERS
-# ─────────────────────────────────────────────────────────────────────────────
+# ----------------------------------------------
 
 BATCH_SIZE  = 32
-NUM_WORKERS = os.cpu_count() // 2 # keep at 0 for MPS/macOS stability
+NUM_WORKERS = os.cpu_count() // 2 # linux
+# NUM_WORKERS = 0 # keep at 0 for MPS/macOS stability
 print('num workers:', NUM_WORKERS)
 
 
@@ -220,9 +265,9 @@ print(f"Test  batches         : {len(test_loader):,}")
 
 
 
-# ─────────────────────────────────────────────────────────────────────────────
+# ----------------------------------------------
 # 7.  IMPORT CNN MODEL, PRINT SUMMARY
-# ─────────────────────────────────────────────────────────────────────────────
+# ----------------------------------------------
 
 from CNNClassifier.CNN import CNN
 import torch.nn as nn
@@ -237,9 +282,9 @@ summary(
 )
 
 
-# ─────────────────────────────────────────────────────────────────────────────
+# ----------------------------------------------
 # 8.  TRAINING & EVALUATION UTILITIES
-# ─────────────────────────────────────────────────────────────────────────────
+# ----------------------------------------------
 
 import time
 from typing import Literal
@@ -268,161 +313,46 @@ def calc_results(
     mode: Literal["train", "val", "test"],
     total_loss: float,
     num_batches: int,
-    all_labels: list[int],
-    all_preds: list[int]
-):
-
+    labels: list[int],
+    preds: list[int]
+) -> dict[str, list]:
     loss = total_loss / num_batches
-    accuracy  = accuracy_score(all_labels, all_preds)
+    accuracy  = accuracy_score(labels, preds)
     results = {
-        f"{mode}_loss": loss,
-        f"{mode}_accuracy": accuracy
+        f"{mode}_loss": [loss],
+        f"{mode}_accuracy": [accuracy]
     }
 
     if mode != "train":
-        recall    = recall_score(all_labels, all_preds, average="macro", zero_division=0)
-        precision = precision_score(all_labels, all_preds, average="macro", zero_division=0)
-        f1        = f1_score(all_labels, all_preds, average="macro", zero_division=0)
-        results[f"{mode}_recall"] = recall
-        results[f"{mode}_precision"] = precision
-        results[f"{mode}_f1"] = f1
+        recall    = recall_score(labels, preds, average="macro", zero_division=0)
+        precision = precision_score(labels, preds, average="macro", zero_division=0)
+        f1        = f1_score(labels, preds, average="macro", zero_division=0)
+        results[f"{mode}_recall"] = [recall]
+        results[f"{mode}_precision"] = [precision]
+        results[f"{mode}_f1"] = [f1]
 
     return results
 
 
-
-def append_results(results: dict[str, list[int|float]], new_results: dict[str, float]):
-    for k, v in new_results.items():
-        results[k].append(v)
-
-
-def print_latest_results(results: dict[str, list[int|float]]):
-    for k, v in results.items():
-        print(f"{k:<10}: {v if isinstance(v, int) else f'{v:.4f}'}")
+def merge_results(all_results: dict[str, list], new_results: dict[str, list]):
+    for metric, values in new_results.items():
+        all_results[metric].extend(values)
 
 
-def eval_model(
-    model:       nn.Module,
-    dataloader:  DataLoader,
-    loss_fn,
-    device:      str,
-    results:     dict[str, list],
-    mode:        Literal["val", "test"],
-    label_to_cls: dict[int, str] | None = None,
-):
-
-    model.eval()
-    all_preds:  list[int] = []
-    all_labels: list[int] = []
-    total_loss = 0.0
-
-    with torch.no_grad():
-        for images, labels in dataloader:
-            images, labels = images.to(device), labels.to(device)
-            logits = model(images)
-            total_loss += loss_fn(logits, labels).item()
-            preds = logits.argmax(dim=1)
-            all_preds.extend(preds.cpu().numpy())
-            all_labels.extend(labels.cpu().numpy())
-
-    all_preds  = np.array(all_preds)
-    all_labels = np.array(all_labels)
-
-    # calc_results(prefix: Literal["train", "val", "test"], total_loss, num_batches, all_preds, all_labels)
-    loss      = total_loss / len(dataloader)
-    accuracy  = accuracy_score(all_labels, all_preds)
-    recall    = recall_score(all_labels, all_preds, average="macro", zero_division=0)
-    precision = precision_score(all_labels, all_preds, average="macro", zero_division=0)
-    f1        = f1_score(all_labels, all_preds, average="macro", zero_division=0)
-
-    # print_results(results)
-    # save_results(results)
-    print(f"  {mode}_loss     : {loss:.4f}")
-    print(f"  {mode}_accuracy : {accuracy:.4f}")
-    print(f"  {mode}_recall   : {recall:.4f}")
-    print(f"  {mode}_precision: {precision:.4f}")
-    print(f"  {mode}_f1       : {f1:.4f}")
-
-    results[f"{mode}_loss"].append(loss)
-    results[f"{mode}_accuracy"].append(accuracy)
-    results[f"{mode}_recall"].append(recall)
-    results[f"{mode}_precision"].append(precision)
-    results[f"{mode}_f1"].append(f1)
-
-    if mode == "test" and label_to_cls is not None:
-        cm    = confusion_matrix(all_labels, all_preds)
-        clses = [label_to_cls[i] for i in sorted(label_to_cls)]
-        disp  = ConfusionMatrixDisplay(confusion_matrix=cm, display_labels=clses)
-        disp.plot(cmap=plt.cm.Blues, values_format="d")
-        plt.xticks(rotation=45, ha="right")
-        plt.title("Confusion Matrix — Test Set")
-        plt.tight_layout()
-        plt.show()
+def save_results(results: dict[str, list], output_path: str):
+    pd.DataFrame(results).to_csv(output_path, index=False)
+    print(f"Results saved to {output_path}")
 
 
-def train_model(
-    model:          nn.Module,
-    train_loader:   DataLoader,
-    val_loader:     DataLoader,
-    optimizer,
-    loss_fn,
-    epochs:         int,
-    device:         str,
-    results:        dict[str, list],
-) -> None:
-    start_time = time.time()
-
-    for epoch in range(1, epochs + 1):
-        model.train()
-        all_preds:  list[int] = []
-        all_labels: list[int] = []
-        total_loss = 0.0
-
-        for images, labels in train_loader:
-            images, labels = images.to(device), labels.to(device)
-            optimizer.zero_grad()
-            logits = model(images)
-            loss   = loss_fn(logits, labels)
-            loss.backward()
-            optimizer.step()
-
-            total_loss += loss.item()
-            preds = logits.argmax(dim=1)
-            all_preds.extend(preds.cpu().numpy())
-            all_labels.extend(labels.cpu().numpy())
-
-        all_preds  = np.array(all_preds)
-        all_labels = np.array(all_labels)
-
-        train_loss     = total_loss / len(train_loader)
-        train_accuracy = accuracy_score(all_labels, all_preds)
-
-        print(f"\nEpoch {epoch}/{epochs}")
-        print(f"  train_loss    : {train_loss:.4f}")
-        print(f"  train_accuracy: {train_accuracy:.4f}")
-
-        results["epoch"].append(epoch)
-        results["train_loss"].append(train_loss)
-        results["train_accuracy"].append(train_accuracy)
-
-        val_results_tmp: dict[str, list] = {
-            "val_loss": [], "val_accuracy": [], "val_recall": [],
-            "val_precision": [], "val_f1": [],
-        }
-        eval_model(model, val_loader, loss_fn, device, val_results_tmp, "val")
-        for key in val_results_tmp:
-            results[key].append(val_results_tmp[key][0])
-
-        elapsed = format_elapsed_time(start_time)
-        print(f"  elapsed       : {elapsed}")
-        results["elapsed_time"].append(elapsed)
+def print_latest_results(results: dict[str, list]):
+    for metric, values in results.items():
+        latest_value = values[-1]
+        if isinstance(latest_value, float):
+            latest_value = f"{latest_value:.4f}"
+        print(f"{metric:<15}: {latest_value}")
 
 
-# ─────────────────────────────────────────────────────────────────────────────
-# 9.  LEARNING CURVE PLOT
-# ─────────────────────────────────────────────────────────────────────────────
-
-def plot_learning_curves(results: dict[str, list]) -> None:
+def plot_learning_curves(results: dict[str, list], output_path: str):
     epochs = results["epoch"]
 
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(14, 5))
@@ -444,17 +374,129 @@ def plot_learning_curves(results: dict[str, list]) -> None:
     ax2.grid(True)
 
     plt.tight_layout()
-    plt.show()
+    plt.savefig(output_path, dpi=200)
+    print(f"Learning curves saved to {output_path}")
 
 
-# ─────────────────────────────────────────────────────────────────────────────
-# 10.  TRAINING RUN
-# ─────────────────────────────────────────────────────────────────────────────
+def plot_confusion_matrix(labels: list[int], preds: list[int], label_to_cls: dict[int, str], output_path: str):
+    cm    = confusion_matrix(labels, preds)
+    clses = [label_to_cls[i] for i in sorted(label_to_cls)]
+    disp  = ConfusionMatrixDisplay(confusion_matrix=cm, display_labels=clses)
+    disp.plot(cmap=plt.cm.Blues, values_format="d")
+    plt.xticks(rotation=45, ha="right")
+    plt.title("Confusion Matrix - Test Set")
+    plt.tight_layout()
+    plt.savefig(output_path, dpi=200)
+    print(f"Confusion matrix saved to {output_path}")
 
-EPOCHS       = 15
+
+def save_model(model: nn.Module, output_path: str):
+    torch.save(model.state_dict(), output_path)
+    print(f"Model checkpoint saved to {output_path}")
+
+
+def load_model(model: nn.Module, device: str, model_checkpoint_path: str):
+    model.load_state_dict(torch.load(model_checkpoint_path, map_location=device))
+
+
+def eval_model(
+    model:       nn.Module,
+    dataloader:  DataLoader,
+    loss_fn,
+    device:      str
+):
+    model.eval()
+    all_preds:  list[int] = []
+    all_labels: list[int] = []
+    total_loss = 0.0
+
+    with torch.no_grad():
+        for images, labels in dataloader:
+            images, labels = images.to(device), labels.to(device)
+            logits = model(images)
+            total_loss += loss_fn(logits, labels).item()
+            preds = logits.argmax(dim=1)
+            all_preds.extend(preds.cpu().numpy())
+            all_labels.extend(labels.cpu().numpy())
+
+    return total_loss, len(dataloader), all_labels, all_preds
+
+
+def train_epoch(
+    model:          nn.Module,
+    dataloader:     DataLoader,
+    optimizer,
+    loss_fn,
+    device:         str
+):
+    model.train()
+    all_preds:  list[int] = []
+    all_labels: list[int] = []
+    total_loss = 0.0
+
+    for images, labels in dataloader:
+        images, labels = images.to(device), labels.to(device)
+        optimizer.zero_grad()
+        logits = model(images)
+        loss   = loss_fn(logits, labels)
+        loss.backward()
+        optimizer.step()
+
+        total_loss += loss.item()
+        preds = logits.argmax(dim=1)
+        all_preds.extend(preds.cpu().numpy())
+        all_labels.extend(labels.cpu().numpy())
+
+    return total_loss, len(dataloader), all_labels, all_preds
+
+
+class EarlyStopping:
+    """
+    Stops training if val_accuracy doesn't improve for patience epochs.
+    Saves model checkpoint for the best val_accuracy model.
+    """
+    def __init__(self, patience: int, output_path: str):
+        self.max_val_accuracy = 0.0
+        self.n_epochs_wout_improvement = 0
+        self.patience = patience
+        self.output_path = output_path
+
+
+    def step(self, model: nn.Module, val_accuracy: float) -> bool:
+        """
+        returns true if training should stop
+        """
+        if val_accuracy > self.max_val_accuracy:
+            self.max_val_accuracy = val_accuracy
+            self.n_epochs_wout_improvement = 0
+            save_model(model, self.output_path)
+        else:
+            self.n_epochs_wout_improvement += 1
+
+        return self.n_epochs_wout_improvement >= self.patience
+
+
+# ----------------------------------------------
+# 9. START TRAINING
+# ----------------------------------------------
+
+EPOCHS       = 20
+PATIENCE     = 6
 LEARNING_RATE = 1e-4
 DROPOUT_RATE  = 0.4
 WEIGHT_DECAY = 1e-4
+
+RESULTS_DIR = os.path.join("CNNClassifier", "results")
+MODELS_DIR = os.path.join("CNNClassifier", "models")
+for dir in (RESULTS_DIR, MODELS_DIR):
+    os.makedirs(dir, exist_ok=True)
+
+RESULTS_TRAIN_VAL_PATH = os.path.join(RESULTS_DIR, "results_train_val.csv")
+RESULTS_TEST_PATH = os.path.join(RESULTS_DIR, "results_test.csv")
+LEARNING_CURVES_PATH = os.path.join(RESULTS_DIR, "learning_curves.png")
+CONFUSION_MATRIX_PATH = os.path.join(RESULTS_DIR, "confusion_matrix.png")
+MODEL_CHECKPOINT_EPOCH_PATH = os.path.join(MODELS_DIR, "model_checkpoint_epoch_{}.pth")
+MODEL_CHECKPOINT_BEST_PATH = os.path.join(MODELS_DIR, "model_checkpoint_best.pth")
 
 device = (
     "mps"  if torch.backends.mps.is_available() else
@@ -468,58 +510,60 @@ set_seed(SEED)
 model     = CNN(dropout_rate=DROPOUT_RATE).to(device)
 optimizer = torch.optim.Adam(model.parameters(), lr=LEARNING_RATE, weight_decay=WEIGHT_DECAY)
 loss_fn   = nn.CrossEntropyLoss()
+stopper   = EarlyStopping(PATIENCE, MODEL_CHECKPOINT_BEST_PATH)
 
-results_train: dict[str, list] = {
-    "epoch":          [],
-    "train_loss":     [],
-    "train_accuracy": [],
-    "val_loss":       [],
-    "val_accuracy":   [],
-    "val_recall":     [],
-    "val_precision":  [],
-    "val_f1":         [],
-    "elapsed_time":   [],
-}
+# init all_results_train_val dict
+all_results_train_val = {}
+all_results_train_val["epoch"] = []
+for mode in ("train", "val"):
+    all_results_train_val[f"{mode}_loss"] = []
+    all_results_train_val[f"{mode}_accuracy"] = []
+    if mode != "train":
+        all_results_train_val[f"{mode}_recall"] = []
+        all_results_train_val[f"{mode}_precision"] = []
+        all_results_train_val[f"{mode}_f1"] = []
+all_results_train_val["elapsed_time"] = []
 
-train_model(model, train_loader, val_loader, optimizer, loss_fn, EPOCHS, device, results_train)
+start_time = time.time()
+
+for epoch in range(1, EPOCHS + 1):
+
+    all_results_train_val["epoch"].append(epoch)
+    
+    train_total_loss, train_num_batches, train_labels, train_preds = train_epoch(model, train_loader, optimizer, loss_fn, device)
+    epoch_results_train = calc_results("train", train_total_loss, train_num_batches, train_labels, train_preds)
+    merge_results(all_results_train_val, epoch_results_train)
+
+    val_total_loss, val_num_batches, val_labels, val_preds = eval_model(model, val_loader, loss_fn, device)
+    epoch_results_val = calc_results("val", val_total_loss, val_num_batches, val_labels, val_preds)
+    merge_results(all_results_train_val, epoch_results_val)
+
+    all_results_train_val["elapsed_time"].append(format_elapsed_time(start_time))
+
+    save_results(all_results_train_val, RESULTS_TRAIN_VAL_PATH)
+    print_latest_results(all_results_train_val)
+
+    plot_learning_curves(all_results_train_val, LEARNING_CURVES_PATH)
+
+    save_model(model, MODEL_CHECKPOINT_EPOCH_PATH.format(f"{epoch:02}"))
+
+    should_stop = stopper.step(model, all_results_train_val["val_accuracy"][-1])
+    if should_stop:
+        break
 
 
-# ─────────────────────────────────────────────────────────────────────────────
-# 11.  PLOT LEARNING CURVES
-# ─────────────────────────────────────────────────────────────────────────────
 
-plot_learning_curves(results_train)
+# ----------------------------------------------
+# 10. EVALUATE BEST MODEL CHECKPOINT ON TEST SET
+# ----------------------------------------------
 
+load_model(model, device, MODEL_CHECKPOINT_BEST_PATH)
 
-# ─────────────────────────────────────────────────────────────────────────────
-# 12.  TEST SET EVALUATION  +  CONFUSION MATRIX
-# ─────────────────────────────────────────────────────────────────────────────
+test_total_loss, test_num_batches, test_labels, test_preds = eval_model(model, test_loader, loss_fn, device)
+results_test = calc_results("test", test_total_loss, test_num_batches, test_labels, test_preds)
 
-results_test: dict[str, list] = {
-    "test_loss":      [],
-    "test_accuracy":  [],
-    "test_recall":    [],
-    "test_precision": [],
-    "test_f1":        [],
-}
+save_results(results_test, RESULTS_TEST_PATH)
+print_latest_results(results_test)
 
-eval_model(model, test_loader, loss_fn, device, results_test, "test", LABEL_TO_CLS)
+plot_confusion_matrix(test_labels, test_preds, LABEL_TO_CLS, CONFUSION_MATRIX_PATH)
 
-
-# ─────────────────────────────────────────────────────────────────────────────
-# 13.  SAVE RESULTS & MODEL
-# ─────────────────────────────────────────────────────────────────────────────
-
-import pandas as pd
-
-os.makedirs("results", exist_ok=True)
-os.makedirs("models",  exist_ok=True)
-
-pd.DataFrame(results_train).to_csv("results/results_train_rps_cnn.csv", index=False)
-pd.DataFrame(results_test).to_csv("results/results_test_rps_cnn.csv",   index=False)
-
-model.to('cpu')
-torch.save(model.state_dict(), "models/trained_cnn.pth")
-
-print("\nResults saved to results/")
-print("Model saved to models/trained_cnn.pth")
