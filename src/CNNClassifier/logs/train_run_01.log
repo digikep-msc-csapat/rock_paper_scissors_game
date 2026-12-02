@@ -1,0 +1,103 @@
+Using device: cpu
+
+Epoch 1/10
+  train_loss    : 1.0160
+  train_accuracy: 0.4436
+  val_loss     : 1.1937
+  val_accuracy : 0.5211
+  val_recall   : 0.5211
+  val_precision: 0.4510
+  val_f1       : 0.4506
+  elapsed       : 02:18:47
+
+Epoch 2/10
+  train_loss    : 0.4276
+  train_accuracy: 0.8273
+  val_loss     : 2.2198
+  val_accuracy : 0.5189
+  val_recall   : 0.5189
+  val_precision: 0.6870
+  val_f1       : 0.4318
+  elapsed       : 04:39:15
+
+Epoch 3/10
+  train_loss    : 0.1751
+  train_accuracy: 0.9368
+  val_loss     : 2.7800
+  val_accuracy : 0.5985
+  val_recall   : 0.5985
+  val_precision: 0.7377
+  val_f1       : 0.4826
+  elapsed       : 06:59:06
+
+Epoch 4/10
+  train_loss    : 0.0977
+  train_accuracy: 0.9663
+  val_loss     : 2.8328
+  val_accuracy : 0.5025
+  val_recall   : 0.5025
+  val_precision: 0.7239
+  val_f1       : 0.4221
+  elapsed       : 09:18:47
+
+Epoch 5/10
+  train_loss    : 0.0723
+  train_accuracy: 0.9755
+  val_loss     : 2.3449
+  val_accuracy : 0.6112
+  val_recall   : 0.6112
+  val_precision: 0.7553
+  val_f1       : 0.5512
+  elapsed       : 11:37:53
+
+Epoch 6/10
+  train_loss    : 0.0536
+  train_accuracy: 0.9816
+  val_loss     : 4.8618
+  val_accuracy : 0.4570
+  val_recall   : 0.4570
+  val_precision: 0.7852
+  val_f1       : 0.3665
+  elapsed       : 13:57:10
+
+Epoch 7/10
+  train_loss    : 0.0455
+  train_accuracy: 0.9849
+  val_loss     : 4.5411
+  val_accuracy : 0.6035
+  val_recall   : 0.6035
+  val_precision: 0.7361
+  val_f1       : 0.4836
+  elapsed       : 16:16:16
+
+Epoch 8/10
+  train_loss    : 0.0382
+  train_accuracy: 0.9872
+  val_loss     : 4.2676
+  val_accuracy : 0.5684
+  val_recall   : 0.5684
+  val_precision: 0.4050
+  val_f1       : 0.4621
+  elapsed       : 18:35:07
+
+Epoch 9/10
+  train_loss    : 0.0323
+  train_accuracy: 0.9891
+  val_loss     : 2.4144
+  val_accuracy : 0.7208
+  val_recall   : 0.7208
+  val_precision: 0.7340
+  val_f1       : 0.7179
+  elapsed       : 20:53:04
+
+Epoch 10/10
+  train_loss    : 0.0304
+  train_accuracy: 0.9900
+  val_loss     : 5.3555
+  val_accuracy : 0.5794
+  val_recall   : 0.5794
+  val_precision: 0.5756
+  val_f1       : 0.4706
+  elapsed       : 23:11:12
+
+  

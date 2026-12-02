@@ -22,22 +22,18 @@ from torchvision.io import decode_image, ImageReadMode, write_png
 DATASETS_DIR = os.path.join("CNNClassifier", "datasets")
 DATASET_NAMES_TRAIN = [
     'Lorant_feher_fal_vegyes_feny',
-    'Lorant_szurkeslilas_szonyeg_vegyes_feny',
     'Lorant_vilagos_fa_termeszetes_feny',
-    'Mihaly_vilagoszold_fal_vegyes_feny',
     'Vivi_narancs_fal_mesterseges_feny',
     'Vivi_sotetbarna_pled_mesterseges_feny',
-    'kaggle_alexandre_donciu-julin',
-]
-DATASET_NAMES_VAL = [
     'mama_viragos_fal1_mesterseges_feny',
     'mama_viragos_fal2_mesterseges_feny',
+    'kaggle_alexandre_donciu-julin'
+]
+DATASET_NAMES_VAL = [
+    'Lorant_szurkeslilas_szonyeg_vegyes_feny'
 ]
 DATASET_NAMES_TEST = [
-    'kaggle_drgfreeman',
-    'kaggle_roman_glushko_glu_train',
-    'kaggle_roman_glushko_glu_val',
-    'kaggle_roman_glushko_nasmi',
+    'Mihaly_vilagoszold_fal_vegyes_feny'
 ]
 DATASET_NAMES = DATASET_NAMES_TRAIN + DATASET_NAMES_VAL + DATASET_NAMES_TEST
 DATASET_DIRS = [os.path.join(DATASETS_DIR, dataset_dir) for dataset_dir in DATASET_NAMES]
@@ -137,8 +133,9 @@ for split_samples, split_dataset_names in zip((train_samples, val_samples, test_
             split_samples.extend((img_path, CLS_TO_LABEL[cls]) for img_path in img_paths)
 
 
+n_all_samples = sum(len(samples) for samples in (train_samples, val_samples, test_samples))
 for split_name, split_samples in zip(("train", "val", "test"), (train_samples, val_samples, test_samples)):
-    print(f"{split_name}: {len(split_samples):,} images")
+    print(f"{split_name}: {len(split_samples):,} images (ratio: {(len(split_samples) / n_all_samples):.2f})")
     for cls in CLASSES:
         print(f"  {cls:>10}: {sum(1 for _, label in split_samples if label == CLS_TO_LABEL[cls]):,}")
 
