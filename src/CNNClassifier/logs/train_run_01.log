@@ -32,12 +32,27 @@ test: 2,859 images (ratio: 0.07)
        paper: 953
     scissors: 953
 
-Using device: cpu
+augmentations = [
+  # spatial augmentations
+  transforms.RandomHorizontalFlip(p=0.25),
+  # color augmentations
+  transforms.ColorJitter(
+      brightness=0.4,
+      contrast=0.4,
+      saturation=0.3,
+      hue=0.1
+  ),
+  transforms.RandomGrayscale(p=0.1),
+  # noise
+  transforms.GaussianNoise(mean=0.0, sigma=0.02)
+]
 
 CONV_LAYERS = 4
 TRAINABLE_PARAMS = 4.7M
 LEARNING_RATE = 1e-3
 DROPOUT_RATE  = 0.3
+
+Using device: cpu
 
 Epoch 1/10
   train_loss    : 1.0160

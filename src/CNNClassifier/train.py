@@ -49,6 +49,7 @@ DATASET_NAMES_TEST = [
 
 
 # 2. split
+
 DATASET_NAMES_TRAIN = [
     'Lorant_feher_fal_vegyes_feny',
     'Lorant_vilagos_fa_termeszetes_feny',
@@ -193,9 +194,11 @@ CNN_INPUT_SIZE = (128, 128)
 IMAGENET_MEAN = (0.485, 0.456, 0.406)
 IMAGENET_STD = (0.229, 0.224, 0.225)
 
+imagenet_mean_255 = tuple(int(channel_mean * 255) for channel_mean in IMAGENET_MEAN)
+
 resize = transforms.Resize(CNN_INPUT_SIZE, interpolation='lanczos', antialias=True)
 augmentations = [
-    transforms.RandomHorizontalFlip(p=0.25),
+    # color augmentations
     transforms.ColorJitter(
         brightness=0.4,
         contrast=0.4,
@@ -203,6 +206,15 @@ augmentations = [
         hue=0.1
     ),
     transforms.RandomGrayscale(p=0.1),
+    # spatial augmentations
+    transforms.RandomHorizontalFlip(p=0.5),
+    transforms.RandomAffine(
+        degrees=20,
+        translate=(0.1, 0.1),
+        scale=(0.85, 1.15),
+        fill=imagenet_mean_255
+    ),
+    # noise
     transforms.GaussianNoise(mean=0.0, sigma=0.02)
 ]
 float32_normalize = [
@@ -339,17 +351,17 @@ def merge_results(all_results: dict[str, list], new_results: dict[str, list]):
         all_results[metric].extend(values)
 
 
-def save_results(results: dict[str, list], output_path: str):
-    pd.DataFrame(results).to_csv(output_path, index=False)
-    print(f"Results saved to {output_path}")
-
-
 def print_latest_results(results: dict[str, list]):
     for metric, values in results.items():
         latest_value = values[-1]
         if isinstance(latest_value, float):
             latest_value = f"{latest_value:.4f}"
         print(f"{metric:<15}: {latest_value}")
+
+
+def save_results(results: dict[str, list], output_path: str):
+    pd.DataFrame(results).to_csv(output_path, index=False)
+    print(f"Results saved to {output_path}")
 
 
 def plot_learning_curves(results: dict[str, list], output_path: str):
@@ -480,11 +492,11 @@ class EarlyStopping:
 # 9. START TRAINING
 # ----------------------------------------------
 
-EPOCHS       = 20
-PATIENCE     = 6
+EPOCHS       = 10
+PATIENCE     = 5
 LEARNING_RATE = 1e-4
 DROPOUT_RATE  = 0.4
-WEIGHT_DECAY = 1e-4
+WEIGHT_DECAY = 2e-4
 
 RESULTS_DIR = os.path.join("CNNClassifier", "results")
 MODELS_DIR = os.path.join("CNNClassifier", "models")
@@ -509,6 +521,7 @@ set_seed(SEED)
 
 model     = CNN(dropout_rate=DROPOUT_RATE).to(device)
 optimizer = torch.optim.Adam(model.parameters(), lr=LEARNING_RATE, weight_decay=WEIGHT_DECAY)
+scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=EPOCHS)
 loss_fn   = nn.CrossEntropyLoss()
 stopper   = EarlyStopping(PATIENCE, MODEL_CHECKPOINT_BEST_PATH)
 
@@ -528,23 +541,21 @@ start_time = time.time()
 
 for epoch in range(1, EPOCHS + 1):
 
-    all_results_train_val["epoch"].append(epoch)
-    
     train_total_loss, train_num_batches, train_labels, train_preds = train_epoch(model, train_loader, optimizer, loss_fn, device)
-    epoch_results_train = calc_results("train", train_total_loss, train_num_batches, train_labels, train_preds)
-    merge_results(all_results_train_val, epoch_results_train)
-
     val_total_loss, val_num_batches, val_labels, val_preds = eval_model(model, val_loader, loss_fn, device)
+    scheduler.step()
+    
+    epoch_results_train = calc_results("train", train_total_loss, train_num_batches, train_labels, train_preds)
     epoch_results_val = calc_results("val", val_total_loss, val_num_batches, val_labels, val_preds)
-    merge_results(all_results_train_val, epoch_results_val)
 
+    all_results_train_val["epoch"].append(epoch)
+    merge_results(all_results_train_val, epoch_results_train)
+    merge_results(all_results_train_val, epoch_results_val)
     all_results_train_val["elapsed_time"].append(format_elapsed_time(start_time))
 
-    save_results(all_results_train_val, RESULTS_TRAIN_VAL_PATH)
     print_latest_results(all_results_train_val)
-
+    save_results(all_results_train_val, RESULTS_TRAIN_VAL_PATH)
     plot_learning_curves(all_results_train_val, LEARNING_CURVES_PATH)
-
     save_model(model, MODEL_CHECKPOINT_EPOCH_PATH.format(f"{epoch:02}"))
 
     should_stop = stopper.step(model, all_results_train_val["val_accuracy"][-1])
@@ -560,10 +571,10 @@ for epoch in range(1, EPOCHS + 1):
 load_model(model, device, MODEL_CHECKPOINT_BEST_PATH)
 
 test_total_loss, test_num_batches, test_labels, test_preds = eval_model(model, test_loader, loss_fn, device)
+
 results_test = calc_results("test", test_total_loss, test_num_batches, test_labels, test_preds)
 
-save_results(results_test, RESULTS_TEST_PATH)
 print_latest_results(results_test)
-
+save_results(results_test, RESULTS_TEST_PATH)
 plot_confusion_matrix(test_labels, test_preds, LABEL_TO_CLS, CONFUSION_MATRIX_PATH)
 

@@ -1,0 +1,132 @@
+
+DATASET_NAMES_TRAIN = [
+    'Lorant_feher_fal_vegyes_feny',
+    'Lorant_vilagos_fa_termeszetes_feny',
+    'Vivi_narancs_fal_mesterseges_feny',
+    'Vivi_sotetbarna_pled_mesterseges_feny',
+    'mama_viragos_fal1_mesterseges_feny',
+    'mama_viragos_fal2_mesterseges_feny',
+    'kaggle_alexandre_donciu-julin'
+]
+DATASET_NAMES_VAL = [
+    'Lorant_szurkeslilas_szonyeg_vegyes_feny'
+]
+DATASET_NAMES_TEST = [
+    'Mihaly_vilagoszold_fal_vegyes_feny'
+]
+
+train: 22,917 images (ratio: 0.64)
+        rock: 7,639
+       paper: 7,639
+    scissors: 7,639
+val: 5,181 images (ratio: 0.14)
+        rock: 1,727
+       paper: 1,727
+    scissors: 1,727
+test: 7,839 images (ratio: 0.22)
+        rock: 2,613
+       paper: 2,613
+    scissors: 2,613
+
+augmentations = [
+  # spatial augmentations
+  transforms.RandomHorizontalFlip(p=0.25),
+  # color augmentations
+  transforms.ColorJitter(
+      brightness=0.4,
+      contrast=0.4,
+      saturation=0.3,
+      hue=0.1
+  ),
+  transforms.RandomGrayscale(p=0.1),
+  # noise
+  transforms.GaussianNoise(mean=0.0, sigma=0.02)
+]
+
+CONV_LAYERS = 3
+TRAINABLE_PARAMS = 1.2M
+LEARNING_RATE = 1e-4
+DROPOUT_RATE  = 0.4
+WEIGHT_DECAY = 1e-4
+
+Using device: cpu
+
+epoch          : 1
+train_loss     : 0.9195
+train_accuracy : 0.5471
+val_loss       : 1.0088
+val_accuracy   : 0.5649
+val_recall     : 0.5649
+val_precision  : 0.7659
+val_f1         : 0.5268
+elapsed_time   : 01:10:53
+
+epoch          : 2
+train_loss     : 0.4937
+train_accuracy : 0.8066
+val_loss       : 0.5103
+val_accuracy   : 0.8168
+val_recall     : 0.8168
+val_precision  : 0.8585
+val_f1         : 0.8116
+elapsed_time   : 02:23:10
+
+epoch          : 3
+train_loss     : 0.3158
+train_accuracy : 0.8850
+val_loss       : 0.7475
+val_accuracy   : 0.6358
+val_recall     : 0.6358
+val_precision  : 0.7768
+val_f1         : 0.5842
+elapsed_time   : 03:33:30
+
+epoch          : 4
+train_loss     : 0.2353
+train_accuracy : 0.9192
+val_loss       : 0.8568
+val_accuracy   : 0.6398
+val_recall     : 0.6398
+val_precision  : 0.8002
+val_f1         : 0.6130
+elapsed_time   : 04:44:27
+
+epoch          : 5
+train_loss     : 0.1975
+train_accuracy : 0.9300
+val_loss       : 0.5213
+val_accuracy   : 0.7666
+val_recall     : 0.7666
+val_precision  : 0.8512
+val_f1         : 0.7455
+elapsed_time   : 05:55:19
+
+epoch          : 6
+train_loss     : 0.1616
+train_accuracy : 0.9433
+val_loss       : 0.9992
+val_accuracy   : 0.7020
+val_recall     : 0.7020
+val_precision  : 0.7903
+val_f1         : 0.6286
+elapsed_time   : 07:05:34
+
+epoch          : 7
+train_loss     : 0.1452
+train_accuracy : 0.9492
+val_loss       : 0.6962
+val_accuracy   : 0.7327
+val_recall     : 0.7327
+val_precision  : 0.8337
+val_f1         : 0.7193
+elapsed_time   : 08:15:55
+
+epoch          : 8
+train_loss     : 0.1276
+train_accuracy : 0.9561
+val_loss       : 0.4255
+val_accuracy   : 0.8107
+val_recall     : 0.8107
+val_precision  : 0.8599
+val_f1         : 0.8036
+elapsed_time   : 09:26:52
