@@ -1,11 +1,11 @@
 
-import os
+import os, math
 import numpy as np
 from matplotlib import pyplot as plt
 import pandas as pd
 
 import torch
-from torch.utils.data import Dataset, DataLoader
+from torch.utils.data import Dataset, DataLoader, WeightedRandomSampler
 
 import torchvision.transforms.v2 as transforms
 from torchvision.io import decode_image, ImageReadMode, write_png
@@ -24,124 +24,129 @@ from torchvision.io import decode_image, ImageReadMode, write_png
 DATASETS_DIR = os.path.join("CNNClassifier", "datasets")
 
 
-# 1. split
-"""
-DATASET_NAMES_TRAIN = [
-    'Lorant_feher_fal_vegyes_feny',
-    'Lorant_vilagos_fa_termeszetes_feny',
-    'Lorant_szurkeslilas_szonyeg_vegyes_feny',
-    'Mihaly_vilagoszold_fal_vegyes_feny',
-    'Vivi_narancs_fal_mesterseges_feny',
-    'Vivi_sotetbarna_pled_mesterseges_feny',
-    'kaggle_alexandre_donciu-julin'
+TRAIN_DATASET_NAMES = [
+    "__Lorant__feher_fal_vegyes_feny",
+    "__Lorant__vilagos_fa_termeszetes_feny",
+    "__Vivi__sotetbarna_pled_mesterseges_feny",
+    "__mama__viragos_fal1_mesterseges_feny",
+    "kaggle__alexandre_donciu-julin__"
 ]
-DATASET_NAMES_VAL = [
-    'mama_viragos_fal1_mesterseges_feny',
-    'mama_viragos_fal2_mesterseges_feny'
+VAL_DATASET_NAMES = [
+    "__Lorant__szurkeslilas_szonyeg_vegyes_feny",
+    "__Vivi__narancs_fal_mesterseges_feny",
+    os.path.join("augmented", "__Vivi__narancs_fal_mesterseges_feny"),
+    "__mama__viragos_fal2_mesterseges_feny",
+    os.path.join("augmented", "__mama__viragos_fal2_mesterseges_feny")
 ]
-DATASET_NAMES_TEST = [
-    'kaggle_drgfreeman',
-    'kaggle_roman_glushko_glu_train',
-    'kaggle_roman_glushko_glu_val',
-    'kaggle_roman_glushko_nasmi'
-]
-"""
-
-
-# 2. split
-
-DATASET_NAMES_TRAIN = [
-    'Lorant_feher_fal_vegyes_feny',
-    'Lorant_vilagos_fa_termeszetes_feny',
-    'Vivi_narancs_fal_mesterseges_feny',
-    'Vivi_sotetbarna_pled_mesterseges_feny',
-    'mama_viragos_fal1_mesterseges_feny',
-    'mama_viragos_fal2_mesterseges_feny',
-    'kaggle_alexandre_donciu-julin'
-]
-DATASET_NAMES_VAL = [
-    'Lorant_szurkeslilas_szonyeg_vegyes_feny'
-]
-DATASET_NAMES_TEST = [
-    'Mihaly_vilagoszold_fal_vegyes_feny'
+TEST_DATASET_NAMES = [
+    "__Mihaly__vilagoszold_fal_vegyes_feny",
+    # os.path.join("augmented", "__Mihaly__vilagoszold_fal_vegyes_feny")
 ]
 
 
 # split for testing purposes only
 """
-DATASET_NAMES_TRAIN = [
-    'kaggle_alexandre_donciu-julin'
+TRAIN_DATASET_NAMES = [
+    'kaggle__alexandre_donciu-julin__'
 ]
-DATASET_NAMES_VAL = [
-    'kaggle_roman_glushko_glu_val'
+VAL_DATASET_NAMES = [
+    os.path.join("unused", 'kaggle_roman_glushko_glu_val')
 ]
-DATASET_NAMES_TEST = [
-    'kaggle_roman_glushko_nasmi'
+TEST_DATASET_NAMES = [
+    os.path.join("unused", 'kaggle_roman_glushko_nasmi')
 ]
 """
 
-DATASET_NAMES = DATASET_NAMES_TRAIN + DATASET_NAMES_VAL + DATASET_NAMES_TEST
-DATASET_DIRS = [os.path.join(DATASETS_DIR, dataset_dir) for dataset_dir in DATASET_NAMES]
+TRAIN_DATASET_DIRS = [os.path.join(DATASETS_DIR, dataset_name) for dataset_name in TRAIN_DATASET_NAMES]
+VAL_DATASET_DIRS = [os.path.join(DATASETS_DIR, dataset_name) for dataset_name in VAL_DATASET_NAMES]
+TEST_DATASET_DIRS = [os.path.join(DATASETS_DIR, dataset_name) for dataset_name in TEST_DATASET_NAMES]
+
 
 CLASSES = ["rock", "paper", "scissors"]
-LABEL_TO_CLS = {0: "rock", 1: "paper", 2: "scissors"}
-CLS_TO_LABEL = {v: k for k, v in LABEL_TO_CLS.items()}
+LABELS = [i for i in range(len(CLASSES))]
+CLS_TO_LABEL = {cls: label for cls, label in zip(CLASSES, LABELS)}
+LABEL_TO_CLS = {label: cls for cls, label in zip(CLASSES, LABELS)}
 
 
 # ----------------------------------------------
-# 2.  GET CLASS BALANCED SUBSET OF EACH DATASET
+# 2.  GET SAMPLES
 # ----------------------------------------------
 
-def get_cls_to_img_paths(dataset_dir: str) -> dict[str, list[str]]:
-    # Get img_paths for each class
-    return {
-        cls: [
-            os.path.join(dataset_dir, cls, filename) for filename in filter(lambda filename: filename.endswith(".png"), os.listdir(os.path.join(dataset_dir, cls)))
-        ] for cls in CLASSES
-    }
+def get_samples(dataset_dir: str) -> tuple[str, int]:
+    """
+    get samples in the form: (img_path, label)
+    """
+    samples = []
+    for cls in CLASSES:
+        cls_dir = os.path.join(dataset_dir, cls)
+        for filename in filter(lambda filename: filename.endswith(".png"), os.listdir(cls_dir)):
+            samples.append((os.path.join(cls_dir, filename), CLS_TO_LABEL[cls]))
+    return samples
 
 
 SEED = 1234
 
-def class_balanced_subset(cls_to_img_paths: dict[str, list[str]], seed: int = SEED,) -> dict[str, list[str]]:
+def class_balanced_subset(samples: list[tuple[str, int]], seed: int = SEED,) -> list[tuple[str, int]]:
     """
     Calculate min_class_count and randomly choose this many samples from each class.
     """
 
-    min_class_count = min(len(img_paths) for img_paths in cls_to_img_paths.values())
+    class_counts = [
+        sum(1 for _, label in samples if label == label_) for label_ in LABELS
+    ]
+    min_class_count = min(class_counts)
 
-    # Shuffle samples for each class
+    # Shuffle samples and take first min_class_count samples from each class
     rng = np.random.default_rng(seed)
-    for cls in CLASSES:
-        rng.shuffle(cls_to_img_paths[cls])
 
-    # Take first min_class_count samples from each class
-    return {
-        cls: img_paths[:min_class_count] for cls, img_paths in cls_to_img_paths.items()
-    }
+    samples_balanced = []
+    for label in LABELS:
+        samples_label = list(filter(lambda img_path_label: img_path_label[1] == label, samples))
+        rng.shuffle(samples_label)
+        samples_balanced.extend(samples_label[:min_class_count])
+    
+    return samples_balanced
 
 
-dataset_name_to_cls_to_img_paths: dict[str, dict[str, list[str]]] = {
-    dataset_name: get_cls_to_img_paths(dataset_dir) for dataset_name, dataset_dir in zip(DATASET_NAMES, DATASET_DIRS)
-}    
 
-for dataset_name, cls_to_img_paths in dataset_name_to_cls_to_img_paths.items():
-    total = sum(len(img_paths) for img_paths in cls_to_img_paths.values())
-    print(f"{dataset_name}: {total:,} images")
-    for cls, img_paths in cls_to_img_paths.items():
-        print(f"  {cls:>10}: {len(img_paths):,}")
+def print_dataset_name_samples(dataset_name: str, dataset_samples: list[tuple[str, int]]):
+    print(f"{dataset_name}: {len(dataset_samples):,} images")
+    for label in LABELS:
+        print(f"\t{LABEL_TO_CLS[label]:>10}: {sum(1 for _, label_ in dataset_samples if label_ == label):,}")
+    print()
 
-    balanced_cls_to_img_paths = class_balanced_subset(cls_to_img_paths)
-    balanced_total = sum(len(img_paths) for img_paths in balanced_cls_to_img_paths.values())
-    print(f"balanced {dataset_name}: {balanced_total:,} images")
-    for cls, img_paths in balanced_cls_to_img_paths.items():
-        print(f"  {cls:>10}: {len(img_paths):,}")
-    print('\n')
-    dataset_name_to_cls_to_img_paths[dataset_name] = balanced_cls_to_img_paths
+
+
+train_samples, val_samples, test_samples = [], [], []
+for split_name, split_dataset_names, split_dataset_dirs, split_samples in zip(
+    ("train", "val", "test"),
+    (TRAIN_DATASET_NAMES, VAL_DATASET_NAMES, TEST_DATASET_NAMES),
+    (TRAIN_DATASET_DIRS, VAL_DATASET_DIRS, TEST_DATASET_DIRS),
+    (train_samples, val_samples, test_samples)
+):
+    print("-" * 20, split_name, "-" * 20)
+    
+    for dataset_name, dataset_dir in zip(split_dataset_names, split_dataset_dirs):
+        dataset_samples = get_samples(dataset_dir)
+        print_dataset_name_samples(dataset_name, dataset_samples)
+
+        if split_name != "train":
+            dataset_samples = class_balanced_subset(dataset_samples)
+            print_dataset_name_samples(f"balanced {dataset_name}", dataset_samples)
+
+        split_samples.extend(dataset_samples)
+
+    print_dataset_name_samples(f"{split_name} total", split_samples)
+
+
+
+n_all_samples = sum(len(samples) for samples in (train_samples, val_samples, test_samples))
+for split_name, split_samples in zip(("train", "val", "test"), (train_samples, val_samples, test_samples)):
+    print(f"{split_name}: {len(split_samples):,} images (ratio: {(len(split_samples) / n_all_samples):.2f})")
 
 
 # ----------------------------------------------
-# 3.  RPSDataset + Create Train, Val, Test splits
+# 3.  RPSDataset + WeightedRandomSampler
 # ----------------------------------------------
 
 class RPSDataset(Dataset):
@@ -171,18 +176,42 @@ class RPSDataset(Dataset):
         return img, label
 
 
-train_samples, val_samples, test_samples = [], [], []
-for split_samples, split_dataset_names in zip((train_samples, val_samples, test_samples), (DATASET_NAMES_TRAIN, DATASET_NAMES_VAL, DATASET_NAMES_TEST)):
-    for dataset_name in split_dataset_names:
-        for cls, img_paths in dataset_name_to_cls_to_img_paths[dataset_name].items():
-            split_samples.extend((img_path, CLS_TO_LABEL[cls]) for img_path in img_paths)
+# WeightedRandomSampler for train set only
+
+PEOPLE = [
+    "__Lorant__",
+    "__Vivi__",
+    "__mama__",
+    "__Mihaly__",
+    "__alexandre_donciu-julin__"
+]
+
+def get_person(img_path: str, people: list[str] = PEOPLE) -> str:
+    for person in people:
+        if person in img_path:
+            return person
+    raise ValueError(f'Image path "{img_path}" contains no person.')
 
 
-n_all_samples = sum(len(samples) for samples in (train_samples, val_samples, test_samples))
-for split_name, split_samples in zip(("train", "val", "test"), (train_samples, val_samples, test_samples)):
-    print(f"{split_name}: {len(split_samples):,} images (ratio: {(len(split_samples) / n_all_samples):.2f})")
-    for cls in CLASSES:
-        print(f"  {cls:>10}: {sum(1 for _, label in split_samples if label == CLS_TO_LABEL[cls]):,}")
+def make_weighted_random_sampler(dataset: RPSDataset):
+    person_to_count = {}
+    for person, _ in dataset.samples:
+        person_to_count[person] = person_to_count.get(person, 0) + 1
+
+    weights = [1 / math.sqrt(person_to_count[person]) for person, _ in dataset.samples]
+
+    label_to_weight = {}
+    for (_, label), weight in zip(dataset.samples, weights):
+        label_to_weight[label] = label_to_weight.get(label, 0) + weight
+
+    weights = [(1 / label_to_weight[label]) * weight for (_, label), weight in zip(dataset.samples, weights)]
+
+    return WeightedRandomSampler(
+        weights=weights,
+        num_samples=len(weights),
+        replacement=True
+    )
+
 
 
 # ----------------------------------------------
@@ -228,11 +257,6 @@ train_trafo = transforms.Compose([resize] + augmentations + float32_normalize)
 eval_trafo = transforms.Compose([resize] + float32_normalize)
 
 
-train_ds = RPSDataset(train_samples, train_trafo)
-val_ds = RPSDataset(val_samples, eval_trafo)
-test_ds = RPSDataset(test_samples, eval_trafo)
-
-
 # ----------------------------------------------
 # 5.  BEFORE / AFTER AUGMENTATION PREVIEW
 # ----------------------------------------------
@@ -260,21 +284,31 @@ create_before_after_augmentation_imgs(samples=train_samples, base_trafo=resize_t
 # 6.  DATALOADERS
 # ----------------------------------------------
 
+train_ds = RPSDataset(train_samples, train_trafo)
+val_ds = RPSDataset(val_samples, eval_trafo)
+test_ds = RPSDataset(test_samples, eval_trafo)
+
+sampler = make_weighted_random_sampler(train_ds)
+
 BATCH_SIZE  = 32
 NUM_WORKERS = os.cpu_count() // 2 # linux
 # NUM_WORKERS = 0 # keep at 0 for MPS/macOS stability
 print('num workers:', NUM_WORKERS)
 
-
-train_loader = DataLoader(train_ds, batch_size=BATCH_SIZE, shuffle=True,  num_workers=NUM_WORKERS)
-val_loader   = DataLoader(val_ds,   batch_size=BATCH_SIZE, shuffle=False, num_workers=NUM_WORKERS)
-test_loader  = DataLoader(test_ds,  batch_size=BATCH_SIZE, shuffle=False, num_workers=NUM_WORKERS)
+train_loader = DataLoader(
+    train_ds,
+    batch_size=BATCH_SIZE,
+    sampler=sampler,
+    shuffle=False,
+    num_workers=NUM_WORKERS
+)
+val_loader = DataLoader(val_ds, batch_size=BATCH_SIZE, shuffle=False, num_workers=NUM_WORKERS)
+test_loader = DataLoader(test_ds, batch_size=BATCH_SIZE, shuffle=False, num_workers=NUM_WORKERS)
 
 print(f"\nDataLoader batch size : {BATCH_SIZE}")
 print(f"Train batches         : {len(train_loader):,}")
 print(f"Val   batches         : {len(val_loader):,}")
 print(f"Test  batches         : {len(test_loader):,}")
-
 
 
 # ----------------------------------------------
@@ -492,11 +526,11 @@ class EarlyStopping:
 # 9. START TRAINING
 # ----------------------------------------------
 
-EPOCHS       = 10
-PATIENCE     = 5
+EPOCHS       = 12
+PATIENCE     = 6
 LEARN_RATE = 1e-4
 DROPOUT_RATE  = 0.4
-WEIGHT_DECAY = 2e-4
+WEIGHT_DECAY = 3e-4
 
 RESULTS_DIR = os.path.join("CNNClassifier", "results")
 MODELS_DIR = os.path.join("CNNClassifier", "models")
@@ -520,7 +554,7 @@ print(f"\nUsing device: {device}")
 set_seed(SEED)
 
 model     = CNN(dropout_rate=DROPOUT_RATE).to(device)
-optimizer = torch.optim.Adam(model.parameters(), lr=LEARNING_RATE, weight_decay=WEIGHT_DECAY)
+optimizer = torch.optim.Adam(model.parameters(), lr=LEARN_RATE, weight_decay=WEIGHT_DECAY)
 scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=EPOCHS)
 loss_fn   = nn.CrossEntropyLoss()
 stopper   = EarlyStopping(PATIENCE, MODEL_CHECKPOINT_BEST_PATH)

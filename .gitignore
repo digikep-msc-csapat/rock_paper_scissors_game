@@ -14,7 +14,6 @@ venv
 docs/Claudia_chat.pdf
 
 src/CNNClassifier/datasets/
-src/CNNClassifier/datasets_unused/
 
 src/WebcamReader/saved_images/
 
