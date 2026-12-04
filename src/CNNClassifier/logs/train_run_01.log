@@ -49,7 +49,7 @@ augmentations = [
 
 CONV_LAYERS = 4
 TRAINABLE_PARAMS = 4.7M
-LEARNING_RATE = 1e-3
+LEARN_RATE = 1e-3
 DROPOUT_RATE  = 0.3
 
 Using device: cpu

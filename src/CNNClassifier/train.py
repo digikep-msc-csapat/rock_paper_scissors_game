@@ -494,7 +494,7 @@ class EarlyStopping:
 
 EPOCHS       = 10
 PATIENCE     = 5
-LEARNING_RATE = 1e-4
+LEARN_RATE = 1e-4
 DROPOUT_RATE  = 0.4
 WEIGHT_DECAY = 2e-4
 
