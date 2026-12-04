@@ -8,4 +8,4 @@ matplotlib
 scikit-learn
 torchinfo
 pandas
-mediapipe
+mediapipe==0.10.15
