@@ -1,0 +1,70 @@
+
+TRAIN_DATASET_NAMES = [
+    "__Lorant__feher_fal_vegyes_feny",
+    "__Lorant__vilagos_fa_termeszetes_feny",
+    "__Vivi__sotetbarna_pled_mesterseges_feny",
+    "__mama__viragos_fal1_mesterseges_feny",
+    "kaggle__alexandre_donciu-julin__"
+]
+VAL_DATASET_NAMES = [
+    "__Lorant__szurkeslilas_szonyeg_vegyes_feny",
+    "__Vivi__narancs_fal_mesterseges_feny",
+    os.path.join("augmented", "__Vivi__narancs_fal_mesterseges_feny"),
+    "__mama__viragos_fal2_mesterseges_feny",
+    os.path.join("augmented", "__mama__viragos_fal2_mesterseges_feny")
+]
+TEST_DATASET_NAMES = [
+    "__Mihaly__vilagoszold_fal_vegyes_feny",
+    # os.path.join("augmented", "__Mihaly__vilagoszold_fal_vegyes_feny")
+]
+
+train total: 22,123 images
+	      rock: 7,568
+	     paper: 7,028
+	  scissors: 7,527
+val total: 8,751 images
+	      rock: 2,917
+	     paper: 2,917
+	  scissors: 2,917
+test total: 7,839 images
+	      rock: 2,613
+	     paper: 2,613
+	  scissors: 2,613
+
+train: 22,123 images (ratio: 0.57)
+val: 8,751 images (ratio: 0.23)
+test: 7,839 images (ratio: 0.20)
+
+augmentations = [
+    # color augmentations
+    transforms.ColorJitter(
+        brightness=0.4,
+        contrast=0.4,
+        saturation=0.3,
+        hue=0.1
+    ),
+    transforms.RandomGrayscale(p=0.1),
+    # spatial augmentations
+    transforms.RandomHorizontalFlip(p=0.5),
+    transforms.RandomAffine(
+        degrees=20,
+        translate=(0.1, 0.1),
+        scale=(0.85, 1.15),
+        fill=imagenet_mean_255
+    ),
+    # noise
+    transforms.GaussianNoise(mean=0.0, sigma=0.02)
+]
+
+CONV_LAYERS = 3
+TRAINABLE_PARAMS = 1.2M
+EPOCHS       = 12
+PATIENCE     = 6
+LEARN_RATE = 1e-4
+LEARN_RATE_SCHEDULER = CosineAnnealingLR(T_max=EPOCHS)
+DROPOUT_RATE  = 0.4
+WEIGHT_DECAY = 3e-4
+
+Using device: cpu
+
+...
