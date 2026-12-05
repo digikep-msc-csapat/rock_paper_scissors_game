@@ -67,4 +67,128 @@ WEIGHT_DECAY = 3e-4
 
 Using device: cpu
 
-...
+epoch          : 1
+train_loss     : 0.9609
+train_accuracy : 0.5198
+val_loss       : 1.0081
+val_accuracy   : 0.6008
+val_recall     : 0.6008
+val_precision  : 0.6351
+val_f1         : 0.5936
+elapsed_time   : 01:13:10
+
+epoch          : 2
+train_loss     : 0.5651
+train_accuracy : 0.7675
+val_loss       : 0.9865
+val_accuracy   : 0.6544
+val_recall     : 0.6544
+val_precision  : 0.6754
+val_f1         : 0.6434
+elapsed_time   : 02:27:13
+
+epoch          : 3
+train_loss     : 0.3660
+train_accuracy : 0.8646
+val_loss       : 0.9041
+val_accuracy   : 0.6412
+val_recall     : 0.6412
+val_precision  : 0.6482
+val_f1         : 0.6260
+elapsed_time   : 03:41:26
+
+epoch          : 4
+train_loss     : 0.2623
+train_accuracy : 0.9064
+val_loss       : 0.8989
+val_accuracy   : 0.6338
+val_recall     : 0.6338
+val_precision  : 0.7211
+val_f1         : 0.5754
+elapsed_time   : 04:54:51
+
+epoch          : 5
+train_loss     : 0.2127
+train_accuracy : 0.9272
+val_loss       : 0.9646
+val_accuracy   : 0.6223
+val_recall     : 0.6223
+val_precision  : 0.7203
+val_f1         : 0.5965
+elapsed_time   : 06:08:43
+
+epoch          : 6
+train_loss     : 0.1745
+train_accuracy : 0.9397
+val_loss       : 1.0888
+val_accuracy   : 0.7463
+val_recall     : 0.7463
+val_precision  : 0.7883
+val_f1         : 0.7421
+elapsed_time   : 07:22:11
+
+epoch          : 7
+train_loss     : 0.1461
+train_accuracy : 0.9496
+val_loss       : 0.9140
+val_accuracy   : 0.6669
+val_recall     : 0.6669
+val_precision  : 0.7539
+val_f1         : 0.6592
+elapsed_time   : 08:35:55
+
+epoch          : 8
+train_loss     : 0.1242
+train_accuracy : 0.9578
+val_loss       : 0.6542
+val_accuracy   : 0.8229
+val_recall     : 0.8229
+val_precision  : 0.8351
+val_f1         : 0.8236
+elapsed_time   : 09:49:19
+
+epoch          : 9
+train_loss     : 0.1069
+train_accuracy : 0.9656
+val_loss       : 0.6508
+val_accuracy   : 0.7895
+val_recall     : 0.7895
+val_precision  : 0.7982
+val_f1         : 0.7901
+elapsed_time   : 11:03:27
+
+epoch          : 10
+train_loss     : 0.0934
+train_accuracy : 0.9713
+val_loss       : 0.5013
+val_accuracy   : 0.8359
+val_recall     : 0.8359
+val_precision  : 0.8494
+val_f1         : 0.8339
+elapsed_time   : 12:17:24
+
+epoch          : 11
+train_loss     : 0.0805
+train_accuracy : 0.9770
+val_loss       : 0.3860
+val_accuracy   : 0.8600
+val_recall     : 0.8600
+val_precision  : 0.8620
+val_f1         : 0.8588
+elapsed_time   : 13:30:09
+
+epoch          : 12
+train_loss     : 0.0702
+train_accuracy : 0.9791
+val_loss       : 0.4295
+val_accuracy   : 0.8580
+val_recall     : 0.8580
+val_precision  : 0.8619
+val_f1         : 0.8580
+elapsed_time   : 14:43:43
+
+test_loss      : 0.4099
+test_accuracy  : 0.8436
+test_recall    : 0.8436
+test_precision : 0.8446
+test_f1        : 0.8432
