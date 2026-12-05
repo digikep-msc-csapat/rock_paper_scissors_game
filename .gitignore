@@ -17,6 +17,8 @@ src/CNNClassifier/datasets/
 
 src/Webcam/saved_images/
 
+src/rock_paper_scissors_game.egg-info/
+
 src/photos/
 src/test_imgs/
 

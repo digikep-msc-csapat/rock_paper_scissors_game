@@ -6,6 +6,7 @@ import pandas as pd
 
 import torch
 from torch.utils.data import Dataset, DataLoader, WeightedRandomSampler
+from torch.optim.lr_scheduler import SequentialLR, LinearLR, CosineAnnealingLR
 
 import torchvision.transforms.v2 as transforms
 from torchvision.io import decode_image, ImageReadMode, write_png
@@ -242,6 +243,12 @@ augmentations = [
         translate=(0.1, 0.1),
         scale=(0.85, 1.15),
         fill=imagenet_mean_255
+    ),
+    transforms.RandomErasing(
+        p=0.2,
+        scale=(0.02, 0.15),
+        ratio=(0.3, 3.0),
+        value=imagenet_mean_255
     ),
     # noise
     transforms.GaussianNoise(mean=0.0, sigma=0.02)
@@ -534,10 +541,11 @@ class EarlyStopping:
 # 9. START TRAINING
 # ----------------------------------------------
 
-EPOCHS       = 12
-PATIENCE     = 6
+EPOCHS       = 20
+WARMUP       = 4
+PATIENCE     = 7
 LEARN_RATE = 1e-4
-DROPOUT_RATE  = 0.4
+DROPOUT_RATE  = 0.5
 WEIGHT_DECAY = 3e-4
 
 RESULTS_DIR = os.path.join("CNNClassifier", "results")
@@ -563,7 +571,9 @@ set_seed(SEED)
 
 model     = CNN(dropout_rate=DROPOUT_RATE).to(device)
 optimizer = torch.optim.Adam(model.parameters(), lr=LEARN_RATE, weight_decay=WEIGHT_DECAY)
-scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=EPOCHS)
+warmup_scheduler = LinearLR(optimizer, start_factor=0.2, end_factor=1.0, total_iters=WARMUP)
+cosine_scheduler = CosineAnnealingLR(optimizer, T_max=EPOCHS-WARMUP)
+scheduler = SequentialLR(optimizer, schedulers=[warmup_scheduler, cosine_scheduler], milestones=[WARMUP])
 loss_fn   = nn.CrossEntropyLoss()
 stopper   = EarlyStopping(PATIENCE, MODEL_CHECKPOINT_BEST_PATH)
 
