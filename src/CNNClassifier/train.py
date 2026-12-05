@@ -261,6 +261,14 @@ eval_trafo = transforms.Compose([resize] + float32_normalize)
 # 5.  BEFORE / AFTER AUGMENTATION PREVIEW
 # ----------------------------------------------
 
+def numpy_to_tensor(img: np.ndarray):
+    return torch.from_numpy(img).permute(2, 0, 1).contiguous()
+
+
+def tensor_to_numpy(img: torch.Tensor):
+    return img.permute(1, 2, 0).numpy()
+
+
 def create_before_after_augmentation_imgs(samples: list[tuple[str, int]], base_trafo: transforms.Compose, augment_trafo: transforms.Compose, output_dir: str, seed: int = SEED):
     rng = np.random.default_rng(seed)
     rng.shuffle(samples)
@@ -271,10 +279,10 @@ def create_before_after_augmentation_imgs(samples: list[tuple[str, int]], base_t
         imgs = [decode_image(img_path, mode=ImageReadMode.RGB) for img_path in img_paths]
         before_imgs = [base_trafo(img) for img in imgs]
         after_imgs = [augment_trafo(img) for img in imgs]
-        before_img = np.concat([img.permute(1, 2, 0).numpy() for img in before_imgs], axis=1)
-        after_img = np.concat([img.permute(1, 2, 0).numpy() for img in after_imgs], axis=1)
+        before_img = np.concat([tensor_to_numpy(img) for img in before_imgs], axis=1)
+        after_img = np.concat([tensor_to_numpy(img) for img in after_imgs], axis=1)
         before_after_img = np.concat([before_img, after_img], axis=0)
-        write_png(torch.from_numpy(before_after_img).permute(2, 0, 1).contiguous(), os.path.join(output_dir, f"{cls}.png"))
+        write_png(numpy_to_tensor(before_after_img), os.path.join(output_dir, f"{cls}.png"))
 
 
 BEFORE_AFTER_AUGMENTATION_IMGS_DIR = os.path.join('CNNClassifier', 'before_after_augmentation_imgs')

@@ -15,7 +15,8 @@ docs/Claudia_chat.pdf
 
 src/CNNClassifier/datasets/
 
-src/WebcamReader/saved_images/
+src/Webcam/saved_images/
 
 src/photos/
+src/test_imgs/
 
