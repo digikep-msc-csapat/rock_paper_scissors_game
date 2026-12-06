@@ -2,7 +2,7 @@
 import cv2
 import numpy as np
 from Webcam.Webcam import square_crop, Webcam
-from CNNClassifier.CNNClassifier import CNNClassifier
+from CNNClassifier.classifier import CNNClassifier
 
 webcam = Webcam()
 classifier = CNNClassifier()

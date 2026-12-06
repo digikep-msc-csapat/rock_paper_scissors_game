@@ -1,34 +1,32 @@
-import os
 import tkinter as tk
 from tkinter import ttk, messagebox
+from collections import deque
 from PIL import Image, ImageTk
 import cv2
 import numpy as np
-from torchvision.transforms.v2 import ToImage
+import os
 
-from CNNClassifier.CNNClassifier import CNNClassifier
+from Webcam.webcam import Webcam
+from Webcam.movement_detector import MovementDetector
+from ColorSegmenter.hand_segmenter import HandSegmenter
+from CNNClassifier.classifier import CNNClassifier
+from MediaPipeClassifier.mediapipe_recognizer import MediaPipeRecognizer
+from Game.game_logic import GameLogic
 
-try:
-    import mediapipe as mp
-except ImportError:
-    mp = None
-
-
-
-# Színpaletta
-BG = "#0B1020"
-PANEL = "#151D35"
+# ── Colour palette ────────────────────────────────────────────────────
+BG      = "#0B1020"
+PANEL   = "#151D35"
 PANEL_2 = "#1C2847"
-PURPLE = "#8B5CF6"
-BLUE = "#38BDF8"
-TEXT = "#F4F7FF"
-MUTED = "#AAB6D3"
-GREEN = "#34D399"
-RED = "#FB7185"
+PURPLE  = "#8B5CF6"
+BLUE    = "#38BDF8"
+TEXT    = "#F4F7FF"
+MUTED   = "#AAB6D3"
+GREEN   = "#34D399"
+RED     = "#FB7185"
 
 GESTURE_NAMES = {
-    "rock": "KŐ",
-    "paper": "PAPÍR",
+    "rock":     "KŐ",
+    "paper":    "PAPÍR",
     "scissors": "OLLÓ",
 }
 
@@ -41,53 +39,63 @@ class RockPaperScissorsGUI:
         self.root.minsize(1000, 700)
         self.root.configure(bg=BG)
 
-
-        self.camera = None
-        self.camera_index = 0
+        # ── Runtime state ─────────────────────────────────────────────
         self.camera_running = False
-        self.current_frame = None
-        self.preview_image = None
+        self.current_frame  = None
+        self.preview_image  = None
 
-        self.model = None
-        self.hands = None
-        self.mp_drawing = None
-        self.mp_hands = None
+        # ── Components (initialised in _setup_* methods below) ────────
+        self.webcam:           Webcam | None            = None
+        self.movement_detector: MovementDetector | None = None
+        self.hand_segmenter:   HandSegmenter | None     = None
+        self.model:            CNNClassifier | None     = None
+        self.mp_recognizer:    MediaPipeRecognizer | None = None
+        self.game_logic:       GameLogic                = GameLogic()
 
-        self.scores = [0, 0]
-        self.round_number = 0
-        self.stable_count = 0
-        self.required_stable_frames = 8
-        self.last_pair = None
-        self.round_locked = False
-        self.last_result = "Mutassátok a kezeteket a kamera felé!"
+        # ── Settings StringVars ───────────────────────────────────────
+        self.confidence_var   = tk.StringVar(value="0.70")
+        self.recognizer_var   = tk.StringVar(value="CNN")
 
-        # Beállítások
-        self.confidence_var = tk.StringVar(value="0.70")
-        self.stability_var = tk.StringVar(value="8")
-        self.recognizer_var = tk.StringVar(value="CNN")
+        # MovementDetector parameters
+        self.detector_fps_var = tk.StringVar(value="10")
+        self.detector_n_var   = tk.StringVar(value="5")
+        self.detector_eps_var = tk.StringVar(value="4.0")
 
-        # HSV alsó/felső határértékek (OpenCV HSV tartomány)
-        self.hsv_h_min_var = tk.StringVar(value="0")
-        self.hsv_s_min_var = tk.StringVar(value="30")
-        self.hsv_v_min_var = tk.StringVar(value="40")
-        self.hsv_h_max_var = tk.StringVar(value="179")
-        self.hsv_s_max_var = tk.StringVar(value="255")
-        self.hsv_v_max_var = tk.StringVar(value="255")
+        # last stable frame (shown side-by-side with live feed)
+        self.last_stable_frame: np.ndarray | None = None
+
+        # HSV bounds (H 0-360, S/V 0-100)
+        # OpenCV ranges: H 0-180, S/V 0-255
+        self.hsv_h_min_var = tk.StringVar(value="0") # 0
+        self.hsv_s_min_var = tk.StringVar(value="20") # 20
+        self.hsv_v_min_var = tk.StringVar(value="30") # 50
+        self.hsv_h_max_var = tk.StringVar(value="30") # 50
+        self.hsv_s_max_var = tk.StringVar(value="80") # 70
+        self.hsv_v_max_var = tk.StringVar(value="100") # 100
         self.show_hsv_mask_var = tk.BooleanVar(value=False)
 
-        self.status_var = tk.StringVar(value="Kamera előkészítése…")
+        # ── Display StringVars ────────────────────────────────────────
+        self.status_var    = tk.StringVar(value="Kamera előkészítése…")
         self.left_move_var = tk.StringVar(value="—")
         self.right_move_var = tk.StringVar(value="—")
-        self.result_var = tk.StringVar(value=self.last_result)
-        self.score_var = tk.StringVar(value="0     :     0")
-        self.detection_var = tk.StringVar(value="Két kézre várok…")
+        self.result_var    = tk.StringVar(
+            value="Mutassátok a kezeteket a kamera felé!"
+        )
+        self.score_var     = tk.StringVar(value="-     :     -")
 
         self._setup_styles()
         self._build_ui()
         self._load_model()
         self._setup_mediapipe()
+        self._setup_hand_segmenter()
         self._start_camera()
         self.root.protocol("WM_DELETE_WINDOW", self._on_close)
+
+        self.saved_img_idx = 0
+
+    # ══════════════════════════════════════════════════════════════════
+    # UI construction helpers
+    # ══════════════════════════════════════════════════════════════════
 
     def _setup_styles(self):
         style = ttk.Style()
@@ -115,16 +123,8 @@ class RockPaperScissorsGUI:
         )
 
     def _build_ui(self):
-        header = tk.Frame(self.root, bg=BG)
-        header.pack(fill="x", padx=24, pady=(18, 12))
-        tk.Label(
-            header, text="KŐ – PAPÍR – OLLÓ", bg=BG, fg=TEXT,
-            font=("Segoe UI", 25, "bold")
-        ).pack(anchor="w")
-
-
         content = tk.Frame(self.root, bg=BG)
-        content.pack(fill="both", expand=True, padx=24, pady=(0, 18))
+        content.pack(fill="both", expand=True, padx=24, pady=(12, 18))
 
         left = tk.Frame(content, bg=BG)
         left.pack(side="left", fill="both", expand=True)
@@ -133,7 +133,7 @@ class RockPaperScissorsGUI:
         right.pack(side="right", fill="y", padx=(18, 0))
         right.pack_propagate(False)
 
-
+        # ── Camera card ───────────────────────────────────────────────
         camera_card = tk.Frame(
             left, bg=PANEL, highlightthickness=1,
             highlightbackground="#293657"
@@ -168,7 +168,7 @@ class RockPaperScissorsGUI:
             padx=14, pady=10
         ).pack(fill="x")
 
-        # Jobb oldali beállítások
+        # ── Settings panel ────────────────────────────────────────────
         settings = self._card(right, "⚙  BEÁLLÍTÁSOK")
 
         tk.Label(
@@ -181,31 +181,36 @@ class RockPaperScissorsGUI:
         )
         self.recognizer_combo.pack(fill="x")
 
-        self._setting(
-            settings, "CNN biztonsági küszöb (0–1)",
-            self.confidence_var
-        )
-        self._setting(
-            settings, "Stabil képkockák száma",
-            self.stability_var
-        )
+        self._setting(settings, "CNN biztonsági küszöb (0–1)", self.confidence_var)
 
         tk.Label(
-            settings, text="HSV alsó határ (H, S, V)",
+            settings, text="Mozgásérzékelő (FPS, N, EPS)",
             bg=PANEL, fg=BLUE, font=("Segoe UI", 9, "bold")
         ).pack(anchor="w", pady=(12, 4))
-        self._hsv_row(
+        self._labeled_row(
             settings,
-            (self.hsv_h_min_var, self.hsv_s_min_var, self.hsv_v_min_var)
+            (self.detector_fps_var, self.detector_n_var, self.detector_eps_var),
+            ("FPS", "N", "EPS"),
         )
 
         tk.Label(
-            settings, text="HSV felső határ (H, S, V)",
+            settings, text="HSV alsó határ",
+            bg=PANEL, fg=BLUE, font=("Segoe UI", 9, "bold")
+        ).pack(anchor="w", pady=(12, 4))
+        self._labeled_row(
+            settings,
+            (self.hsv_h_min_var, self.hsv_s_min_var, self.hsv_v_min_var),
+            ("H (0-360°)", "S (0-100%)", "V (0-100%)"),
+        )
+
+        tk.Label(
+            settings, text="HSV felső határ",
             bg=PANEL, fg=BLUE, font=("Segoe UI", 9, "bold")
         ).pack(anchor="w", pady=(9, 4))
-        self._hsv_row(
+        self._labeled_row(
             settings,
-            (self.hsv_h_max_var, self.hsv_s_max_var, self.hsv_v_max_var)
+            (self.hsv_h_max_var, self.hsv_s_max_var, self.hsv_v_max_var),
+            ("H (0-360°)", "S (0-100%)", "V (0-100%)"),
         )
 
         tk.Checkbutton(
@@ -222,6 +227,7 @@ class RockPaperScissorsGUI:
             command=self._apply_settings, style="Secondary.TButton"
         ).pack(fill="x", pady=(12, 2))
 
+        # ── Game controls ─────────────────────────────────────────────
         controls = self._card(right, "JÁTÉKVEZÉRLÉS")
         ttk.Button(
             controls, text="▶  JÁTÉK INDÍTÁSA",
@@ -232,24 +238,7 @@ class RockPaperScissorsGUI:
             command=self._reset_score, style="Secondary.TButton"
         ).pack(fill="x")
 
-        detection = self._card(right, "AUTOMATIKUS FELISMERÉS")
-        tk.Label(
-            detection,
-            text=(
-                "A MediaPipe megkeresi a két kezet. CNN módban a tanított "
-                "hálózat osztályoz; MediaPipe módban az ujjpozíciók alapján "
-                "történik a becslés."
-            ),
-            bg=PANEL, fg=MUTED, justify="left", wraplength=265,
-            font=("Segoe UI", 9)
-        ).pack(anchor="w")
-        tk.Label(
-            detection, textvariable=self.detection_var, bg=PANEL,
-            fg=GREEN, font=("Segoe UI", 10, "bold"),
-            wraplength=265, justify="left"
-        ).pack(anchor="w", pady=(10, 0))
-
-        # Eredmény és pontszám
+        # ── Score / result strip ──────────────────────────────────────
         bottom = tk.Frame(
             left, bg=PANEL, highlightthickness=1,
             highlightbackground="#293657"
@@ -282,6 +271,8 @@ class RockPaperScissorsGUI:
             font=("Segoe UI", 11, "bold"), wraplength=760
         ).pack(pady=(0, 13))
 
+    # ── Reusable widget builders ──────────────────────────────────────
+
     def _card(self, parent, title):
         card = tk.Frame(
             parent, bg=PANEL, highlightthickness=1,
@@ -304,9 +295,13 @@ class RockPaperScissorsGUI:
         ttk.Entry(parent, textvariable=variable).pack(fill="x")
 
     def _hsv_row(self, parent, variables):
+        self._labeled_row(parent, variables, ("H", "S", "V"))
+
+    def _labeled_row(self, parent, variables, labels):
+        """Generic 3-cell row of labelled Entry widgets."""
         row = tk.Frame(parent, bg=PANEL)
         row.pack(fill="x")
-        for label, variable in zip(("H", "S", "V"), variables):
+        for label, variable in zip(labels, variables):
             cell = tk.Frame(row, bg=PANEL)
             cell.pack(side="left", expand=True, fill="x", padx=(0, 5))
             tk.Label(
@@ -327,214 +322,225 @@ class RockPaperScissorsGUI:
         ).pack(pady=(3, 0))
         return tile
 
+    # ══════════════════════════════════════════════════════════════════
+    # Component setup
+    # ══════════════════════════════════════════════════════════════════
+
     def _load_model(self):
         try:
             self.model = CNNClassifier(
                 min_confidence=float(self.confidence_var.get())
             )
-            self.status_var.set(
-                "CNN modell betöltve. Kézfelismerés indítása…"
-            )
+            self.status_var.set("CNN modell betöltve. Kézfelismerés indítása…")
         except Exception as exc:
             self.model = None
             self.status_var.set("Hiányzik vagy nem tölthető be a CNN modell.")
             messagebox.showwarning(
-                "CNN modell nem tölthető be",
-                f"Részletek: {exc}"
+                "CNN modell nem tölthető be", f"Részletek: {exc}"
             )
 
     def _setup_mediapipe(self):
-        if mp is None:
-            messagebox.showerror(
-                "Hiányzó csomag",
-                "Telepítsd: python -m pip install mediapipe"
-            )
-            return
-
         try:
-            self.mp_hands = mp.solutions.hands
-            self.mp_drawing = mp.solutions.drawing_utils
-            self.hands = self.mp_hands.Hands(
-                static_image_mode=False,
-                max_num_hands=2,
-                model_complexity=1,
-                min_detection_confidence=0.35,
-                min_tracking_confidence=0.35
-            )
-            self.detection_var.set("Kézfelismerő sikeresen elindult.")
+            self.mp_recognizer = MediaPipeRecognizer()
+            self.status_var.set("Kézfelismerő sikeresen elindult.")
         except Exception as exc:
+            self.mp_recognizer = None
             self.status_var.set(f"MediaPipe hiba: {exc}")
-            messagebox.showerror("MediaPipe hiba", str(exc))
+
+    def _setup_hand_segmenter(self):
+        """Create (or recreate) HandSegmenter from the current HSV StringVars."""
+        try:
+            lower, upper = self._get_hsv_bounds()
+            self.hand_segmenter = HandSegmenter(lower, upper)
+        except Exception as exc:
+            self.hand_segmenter = None
+            self.status_var.set(f"HandSegmenter hiba: {exc}")
 
     def _start_camera(self):
-        index = 0
-        self.camera = cv2.VideoCapture(index, cv2.CAP_DSHOW)
-        if not self.camera.isOpened():
-            self.camera.release()
-            self.camera = cv2.VideoCapture(index)
-        if not self.camera.isOpened():
-            self.status_var.set("A kamera nem nyitható meg.")
+        try:
+            self.webcam = Webcam()
+        except Exception as exc:
+            self.status_var.set(f"A kamera nem nyitható meg: {exc}")
             self.video_label.config(text="Nem sikerült megnyitni a kamerát.")
             return
 
-        self.camera_index = index
+        self.movement_detector = MovementDetector(
+            fps=float(self.detector_fps_var.get()),
+            n=int(self.detector_n_var.get()),
+            epsilon=float(self.detector_eps_var.get()),
+        )
         self.camera_running = True
         self.status_var.set("Kamera aktív – mutassátok a kezeteket!")
         self._camera_tick()
-        self.camera.set(cv2.CAP_PROP_FRAME_WIDTH, 1280)
-        self.camera.set(cv2.CAP_PROP_FRAME_HEIGHT, 720)
-        self.camera.set(cv2.CAP_PROP_FPS, 30)
+
+    # ══════════════════════════════════════════════════════════════════
+    # Camera loop
+    # ══════════════════════════════════════════════════════════════════
 
     def _camera_tick(self):
-
-        if not self.camera_running or self.camera is None:
+        if not self.camera_running or self.webcam is None:
             return
 
-        ok, frame = self.camera.read()
-        if ok:
-            self.current_frame = frame.copy()
-            annotated = frame.copy()
-            detected = (
-                self._detect_and_classify(annotated)
-                if self.hands is not None else []
-            )
-            self._update_game(detected)
-            self._show_frame(annotated)
-        else:
-            self.status_var.set("Nem érkezik kép a kamerából.")
+        try:
+            frame = self.webcam.read()
+        except RuntimeError as exc:
+            self.status_var.set(f"Nem érkezik kép a kamerából: {exc}")
+            self.root.after(25, self._camera_tick)
+            return
 
+        # Mirror horizontally so it feels like looking in a mirror
+        frame = cv2.flip(frame, 1)
+
+        self.current_frame = frame.copy()
+        annotated = frame.copy()
+
+        # Apply HSV mask overlay on current frame if requested
+        if self.show_hsv_mask_var.get() and self.hand_segmenter is not None:
+            mask = self.hand_segmenter.segment(frame)
+            mask_bgr = cv2.cvtColor(mask, cv2.COLOR_GRAY2BGR)
+            self.current_frame = cv2.addWeighted(self.current_frame, 0.5, mask_bgr, 0.5, 0)
+
+        # Only detect/classify when hands just became still
+        if self.movement_detector.is_next_stable_frame(frame):
+            # Clear move tiles before we know what the new frame contains
+            self.left_move_var.set("—")
+            self.right_move_var.set("—")
+
+            detected = self._detect_and_classify(frame, annotated)
+            self.last_stable_frame = annotated
+
+            if len(detected) == 2:
+                left, right = detected[0], detected[1]
+
+                # Always show label (or "?"); show confidence only when it is a float
+                left_name  = GESTURE_NAMES.get(left[1],  "?") if left[1]  else "?"
+                right_name = GESTURE_NAMES.get(right[1], "?") if right[1] else "?"
+                left_conf_str  = f" ({left[2]:.0%})"  if isinstance(left[2],  float) else ""
+                right_conf_str = f" ({right[2]:.0%})" if isinstance(right[2], float) else ""
+
+                self.left_move_var.set(left_name)
+                self.right_move_var.set(right_name)
+                self.status_var.set(
+                    f"Bal: {left_name}{left_conf_str}  |  "
+                    f"Jobb: {right_name}{right_conf_str}"
+                )
+
+                # Only register a round when both hands could be classified
+                # and only when the game has been started
+                if left[1] is not None and right[1] is not None:
+                    result = self.game_logic.register_round(left[1], right[1])
+                    if result is not None:
+                        self._on_round_result(result)
+                        self.status_var.set(
+                            "Kör rögzítve. Mozgassátok meg a kezeteket, "
+                            "majd állítsátok meg újra!"
+                        )
+
+            elif len(detected) == 1:
+                self.status_var.set(
+                    "1 kéz látható - a másik játékos kezére várok."
+                )
+            else:
+                self.status_var.set("Két kézre várok…")
+
+        # Build side-by-side composite: live feed | separator | last stable frame
+        h, w = self.current_frame.shape[:2]
+        if self.last_stable_frame is not None:
+            stable = cv2.resize(self.last_stable_frame, (w, h))
+        else:
+            stable = np.zeros((h, w, 3), dtype=np.uint8)
+        separator = np.zeros((h, 4, 3), dtype=np.uint8)
+        composite = np.concatenate([self.current_frame, separator, stable], axis=1)
+
+        self._show_frame(composite)
         self.root.after(25, self._camera_tick)
 
-    def _detect_and_classify(self, frame):
+    # ══════════════════════════════════════════════════════════════════
+    # Detection & classification
+    # ══════════════════════════════════════════════════════════════════
 
-        rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-        results = self.hands.process(rgb)
-        detected = []
+    def _detect_and_classify(
+        self, frame: np.ndarray, annotated: np.ndarray
+    ) -> list[tuple[int, str | None, float]]:
+        """Detect and classify both hands; return list of (center_x, label, conf).
 
-        if not results.multi_hand_landmarks:
-            self.stable_count = 0
-            self.last_pair = None
-            self.round_locked = False
-            self.detection_var.set(
-                "Nem látok kezet! Tartsd a kezed a kamera elé."
-            )
-            return detected
-
-        height, width = frame.shape[:2]
-
-        for landmarks in results.multi_hand_landmarks:
-            xs = [p.x for p in landmarks.landmark]
-            ys = [p.y for p in landmarks.landmark]
-            x1 = max(0, int(min(xs) * width) - 25)
-            y1 = max(0, int(min(ys) * height) - 25)
-            x2 = min(width, int(max(xs) * width) + 25)
-            y2 = min(height, int(max(ys) * height) + 25)
-
-            if x2 - x1 < 20 or y2 - y1 < 20:
-                continue
-
-
-            crop = frame[y1:y2, x1:x2].copy()
-            label, confidence = self._classify_crop(
-                crop, landmarks
-            )
-
-            cv2.rectangle(
-                frame, (x1, y1), (x2, y2), (190, 110, 255), 2
-            )
-            self.mp_drawing.draw_landmarks(
-                frame, landmarks, self.mp_hands.HAND_CONNECTIONS
-            )
-
-            center_x = (x1 + x2) // 2
-            detected.append((center_x, label, confidence))
-
-            shown = (
-                f"{GESTURE_NAMES.get(label, label)} {confidence:.0%}"
-                if label else f"Felismerés… {confidence:.0%}"
-            )
-            cv2.putText(
-                frame, shown, (x1, max(25, y1 - 8)),
-                cv2.FONT_HERSHEY_SIMPLEX, 0.65,
-                (255, 190, 80), 2
-            )
-
-
-            if self.show_hsv_mask_var.get():
-                try:
-                    lower, upper = self._get_hsv_bounds()
-                    hsv = cv2.cvtColor(crop, cv2.COLOR_BGR2HSV)
-                    mask = cv2.inRange(hsv, lower, upper)
-                    mask_small = cv2.resize(
-                        mask, (max(1, x2 - x1), max(1, y2 - y1))
-                    )
-                    overlay = np.zeros_like(
-                        frame[y1:y2, x1:x2]
-                    )
-                    overlay[:, :, 1] = mask_small
-                    frame[y1:y2, x1:x2] = cv2.addWeighted(
-                        frame[y1:y2, x1:x2], 0.75, overlay, 0.25, 0
-                    )
-                except (ValueError, cv2.error):
-                    pass
-
-        detected.sort(key=lambda item: item[0])
-        return detected[:2]
-
-    def _classify_crop(self, crop, landmarks):
+        MediaPipe mode: delegate entirely to MediaPipeRecognizer.detect()
+                        which also draws landmarks onto *annotated*.
+        CNN mode:       use HandSegmenter to find and crop each hand,
+                        run CNNClassifier on each crop, draw the extended-square
+                        bounding boxes on *annotated*.
+        """
         recognizer = self.recognizer_var.get()
 
+        # ── MediaPipe mode ─────────────────────────────────────────
         if recognizer == "MediaPipe":
-            return self._classify_landmarks(landmarks)
+            if self.mp_recognizer is None:
+                return []
+            return self.mp_recognizer.detect(annotated)
 
-        if self.model is None or crop is None or crop.size == 0:
-            return None, 0.0
+        # ── CNN mode ───────────────────────────────────────────────
+        if recognizer == "CNN":
+            if self.model is None or self.hand_segmenter is None:
+                return []
 
-        try:
-            confidence, label = self.model.predict_BGR_ndarray(crop)
-            confidence = float(confidence)
-            label = str(label).strip().lower()
+            mask  = self.hand_segmenter.segment(frame)
+            crops = self.hand_segmenter.extract_hand_crops(frame, mask)
 
-            if label.startswith("uncertain"):
-                return None, confidence
-            if label not in ("rock", "paper", "scissors"):
-                return None, confidence
-            if confidence < float(self.confidence_var.get()):
-                return None, confidence
+            if not crops:
+                return []
 
-            return label, confidence
+            detected: list[tuple[int, str | None, float]] = []
 
-        except Exception as exc:
-            self.status_var.set(f"Felismerési hiba: {exc}")
-            return None, 0.0
+            for crop_img, (x1, y1, x2, y2) in crops:
+                if crop_img.size == 0:
+                    continue
 
-    def _classify_landmarks(self, hand_landmarks):
-        """Egyszerű MediaPipe-alapú ujjállás-becslés."""
-        points = hand_landmarks.landmark
+                try:
+                    confidence, label = self.model.predict_BGR_ndarray(crop_img)
+                except Exception as exc:
+                    self.status_var.set(f"Felismerési hiba: {exc}")
+                    continue
 
+                
+                cv2.imwrite(os.path.join("gui_images_sent_to_cnn", f"{self.saved_img_idx:03}.png"), crop_img)
+                self.saved_img_idx += 1
 
-        finger_pairs = (
-            (8, 6),    # mutatóujj
-            (12, 10),  # középső ujj
-            (16, 14),  # gyűrűsujj
-            (20, 18),  # kisujj
-        )
-        extended = [
-            points[tip].y < points[pip].y
-            for tip, pip in finger_pairs
-        ]
-        count = sum(extended)
+                # min_confidence check made by CNNClassifier
+                if label.startswith("uncertain"):
+                    label = None
 
-        if count <= 1:
-            return "rock", 0.75
-        if count >= 4:
-            return "paper", 0.75
-        if extended[0] and extended[1] and not extended[2] and not extended[3]:
-            return "scissors", 0.75
+                center_x = (x1 + x2) // 2
+                detected.append((center_x, label, confidence))
 
-        return None, 0.0
+                # Draw the extended-square bounding box on the annotated frame
+                color  = (190, 110, 255)
+                cv2.rectangle(annotated, (x1, y1), (x2, y2), color, 2)
+                """
+                shown = (
+                    f"{GESTURE_NAMES.get(label, label)} {confidence:.0%}"
+                    if label
+                    else f"? {confidence:.0%}"
+                )
+                cv2.putText(
+                    annotated, shown, (x1, max(25, y1 - 8)),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.65, (255, 190, 80), 2
+                )
+                """
 
-    def _get_hsv_bounds(self):
+            # Sort left-to-right
+            detected.sort(key=lambda item: item[0])
+            return detected[:2]
+
+        return []
+
+    # ══════════════════════════════════════════════════════════════════
+    # HSV helpers
+    # ══════════════════════════════════════════════════════════════════
+
+    def _get_hsv_bounds(
+        self,
+    ) -> tuple[np.ndarray, np.ndarray]:
+        """Parse and validate the HSV StringVars; return (lower, upper) arrays."""
         values = [
             int(self.hsv_h_min_var.get()),
             int(self.hsv_s_min_var.get()),
@@ -545,12 +551,12 @@ class RockPaperScissorsGUI:
         ]
         h_min, s_min, v_min, h_max, s_max, v_max = values
 
-        if not (0 <= h_min <= 179 and 0 <= h_max <= 179):
-            raise ValueError("A HSV H értéke 0 és 179 közé essen.")
-        if not (0 <= s_min <= 255 and 0 <= s_max <= 255):
-            raise ValueError("A HSV S értéke 0 és 255 közé essen.")
-        if not (0 <= v_min <= 255 and 0 <= v_max <= 255):
-            raise ValueError("A HSV V értéke 0 és 255 közé essen.")
+        if not (0 <= h_min <= 360 and 0 <= h_max <= 360):
+            raise ValueError("A HSV H értéke 0 és 360 közé essen.")
+        if not (0 <= s_min <= 100 and 0 <= s_max <= 100):
+            raise ValueError("A HSV S értéke 0 és 100 közé essen.")
+        if not (0 <= v_min <= 100 and 0 <= v_max <= 100):
+            raise ValueError("A HSV V értéke 0 és 100 közé essen.")
         if h_min > h_max or s_min > s_max or v_min > v_max:
             raise ValueError("Minden HSV alsó érték legyen kisebb a felsőnél.")
 
@@ -559,92 +565,101 @@ class RockPaperScissorsGUI:
             np.array([h_max, s_max, v_max], dtype=np.uint8),
         )
 
-    def _update_game(self, hands):
-        if len(hands) < 2:
-            self.stable_count = 0
-            self.last_pair = None
-            self.round_locked = False
-            if len(hands) == 1:
-                self.detection_var.set(
-                    "1 kéz látható – a másik játékos kezére várok."
-                )
-            return
+    # ══════════════════════════════════════════════════════════════════
+    # Game UI updates
+    # ══════════════════════════════════════════════════════════════════
 
-        left, right = hands[0], hands[1]
-        left_label, right_label = left[1], right[1]
+    def _on_round_result(self, result: dict) -> None:
+        """Update score and round-outcome labels from a GameLogic result dict."""
+        winner = result["winner"]
+        scores = result["scores"]
+        rnd    = result["round_number"]
 
-        if left_label is None or right_label is None:
-            self.stable_count = 0
-            self.last_pair = None
-            self.detection_var.set(
-                "A kezek láthatók, de a mozdulat nem elég egyértelmű."
-            )
-            return
-
-        self.left_move_var.set(GESTURE_NAMES.get(left_label, left_label))
-        self.right_move_var.set(GESTURE_NAMES.get(right_label, right_label))
-        self.detection_var.set(
-            f"Bal: {GESTURE_NAMES.get(left_label, left_label)} "
-            f"({left[2]:.0%})  |  Jobb: "
-            f"{GESTURE_NAMES.get(right_label, right_label)} ({right[2]:.0%})"
-        )
-
-        pair = (left_label, right_label)
-        if pair == self.last_pair:
-            self.stable_count += 1
-        else:
-            self.last_pair = pair
-            self.stable_count = 1
-            self.round_locked = False
-
-        if (
-            self.stable_count >= self.required_stable_frames
-            and not self.round_locked
-        ):
-            self._register_round(
-                left_label, right_label, left[2], right[2]
-            )
-            self.round_locked = True
-
-    def _register_round(self, left, right, left_conf, right_conf):
-        self.round_number += 1
-
-        if left == right:
+        if winner == "draw":
             outcome = "Döntetlen!"
-        elif (
-            (left == "rock" and right == "scissors")
-            or (left == "paper" and right == "rock")
-            or (left == "scissors" and right == "paper")
-        ):
-            self.scores[0] += 1
+        elif winner == "left":
             outcome = "A bal játékos nyert!"
         else:
-            self.scores[1] += 1
             outcome = "A jobb játékos nyert!"
 
-        self.score_var.set(
-            f"{self.scores[0]}     :     {self.scores[1]}"
-        )
-        self.result_var.set(
-            f"{self.round_number}. kör – "
-            f"Bal: {GESTURE_NAMES.get(left, left)} ({left_conf:.0%}), "
-            f"Jobb: {GESTURE_NAMES.get(right, right)} "
-            f"({right_conf:.0%})  |  {outcome}"
-        )
+        self.score_var.set(f"{scores[0]}     :     {scores[1]}")
+        self.result_var.set(f"{rnd}. kör  |  {outcome}")
         self.status_var.set(
-            "Kör rögzítve. Engedjétek le a kezeteket, majd mutassátok újra!"
-        )
-        self.detection_var.set(
-            "Kör kész – új körhöz vegyétek ki a kezeteket a képből."
+            "Kör kész - új körhöz mozgassátok meg újra a kezeteket."
         )
 
-    def _show_frame(self, frame):
-        # Pontosan az eredeti, teljes képet megőrző aránytartó megjelenítés.
+    # ══════════════════════════════════════════════════════════════════
+    # Settings / game control
+    # ══════════════════════════════════════════════════════════════════
+
+    def _apply_settings(self):
+        try:
+            confidence = float(self.confidence_var.get())
+            fps        = float(self.detector_fps_var.get())
+            n          = int(self.detector_n_var.get())
+            epsilon    = float(self.detector_eps_var.get())
+            lower, upper = self._get_hsv_bounds()
+
+            if not 0.0 <= confidence <= 1.0:
+                raise ValueError("A biztonsági küszöb 0 és 1 közötti érték legyen.")
+            if fps <= 0:
+                raise ValueError("FPS must be > 0.")
+            if n < 2:
+                raise ValueError("N must be >= 2.")
+            if epsilon < 0:
+                raise ValueError("EPS must be >= 0.")
+            if self.recognizer_var.get() == "CNN" and self.model is None:
+                raise ValueError(
+                    "A CNN modell nincs betöltve. Válassz MediaPipe módot "
+                    "vagy ellenőrizd a modellfájlt."
+                )
+
+            # Apply confidence to CNN model
+            if self.model is not None:
+                self.model.min_confidence = confidence
+
+            # Apply all three params to MovementDetector
+            if self.movement_detector is not None:
+                self.movement_detector.fps     = fps
+                self.movement_detector.n       = n
+                self.movement_detector.epsilon = epsilon
+                self.movement_detector.frames  = deque(maxlen=n)
+
+            # Recreate HandSegmenter with the new HSV bounds
+            self.hand_segmenter = HandSegmenter(lower, upper)
+
+            self.status_var.set(
+                f"Beállítások alkalmazva. Felismerő: {self.recognizer_var.get()}."
+            )
+
+        except (ValueError, TypeError) as exc:
+            messagebox.showerror("Hibás beállítás", str(exc))
+
+    def _new_game(self):
+        self.game_logic.start_game()
+        self.score_var.set("0     :     0")
+        self.left_move_var.set("—")
+        self.right_move_var.set("—")
+        self.result_var.set("Új játék indult. Mutassátok egyszerre a kezeteket!")
+        self.status_var.set("Játék folyamatban – automatikus felismerés aktív.")
+
+    def _reset_score(self):
+        self.game_logic.reset()
+        self.score_var.set("-     :     -")
+        self.left_move_var.set("—")
+        self.right_move_var.set("—")
+        self.result_var.set("A pontszám nullázva.")
+
+    # ══════════════════════════════════════════════════════════════════
+    # Frame display
+    # ══════════════════════════════════════════════════════════════════
+
+    def _show_frame(self, frame: np.ndarray) -> None:
+        """Scale *frame* to fill the video label while preserving aspect ratio."""
         rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
 
         target_w = self.video_label.winfo_width()
         target_h = self.video_label.winfo_height()
-
         if target_w <= 1 or target_h <= 1:
             return
 
@@ -653,9 +668,7 @@ class RockPaperScissorsGUI:
         new_w = int(w * scale)
         new_h = int(h * scale)
 
-        resized = cv2.resize(
-            rgb, (new_w, new_h), interpolation=cv2.INTER_LINEAR
-        )
+        resized = cv2.resize(rgb, (new_w, new_h), interpolation=cv2.INTER_LINEAR)
 
         canvas = np.zeros((target_h, target_w, 3), dtype=np.uint8)
         x = (target_w - new_w) // 2
@@ -665,77 +678,15 @@ class RockPaperScissorsGUI:
         self.preview_image = ImageTk.PhotoImage(Image.fromarray(canvas))
         self.video_label.configure(image=self.preview_image, text="")
 
-    def _apply_settings(self):
-        try:
-            confidence = float(self.confidence_var.get())
-            stable = int(self.stability_var.get())
-            self._get_hsv_bounds()
-
-            if not 0.0 <= confidence <= 1.0:
-                raise ValueError(
-                    "A biztonsági küszöb 0 és 1 közötti érték legyen."
-                )
-            if stable < 1 or stable > 120:
-                raise ValueError(
-                    "A stabil képkockák száma 1 és 120 közötti legyen."
-                )
-            if self.recognizer_var.get() == "CNN" and self.model is None:
-                raise ValueError(
-                    "A CNN modell nincs betöltve. Válassz MediaPipe módot "
-                    "vagy ellenőrizd a modellfájlt."
-                )
-
-            self.required_stable_frames = stable
-            if self.model is not None:
-                self.model.min_confidence = confidence
-
-            self._reset_round_state()
-            self.status_var.set(
-                "Beállítások alkalmazva. "
-                f"Felismerő: {self.recognizer_var.get()}."
-            )
-
-        except (ValueError, TypeError) as exc:
-            messagebox.showerror("Hibás beállítás", str(exc))
-
-    def _new_game(self):
-        self.scores = [0, 0]
-        self.round_number = 0
-        self._reset_round_state()
-        self.score_var.set("0     :     0")
-        self.left_move_var.set("—")
-        self.right_move_var.set("—")
-        self.result_var.set(
-            "Új játék indult. Mutassátok egyszerre a kezeteket!"
-        )
-        self.status_var.set(
-            "Játék folyamatban – automatikus felismerés aktív."
-        )
-
-    def _reset_score(self):
-        self.scores = [0, 0]
-        self.round_number = 0
-        self.score_var.set("0     :     0")
-        self.left_move_var.set("—")
-        self.right_move_var.set("—")
-        self.result_var.set("A pontszám nullázva.")
-        self._reset_round_state()
-
-    def _reset_round_state(self):
-        self.stable_count = 0
-        self.last_pair = None
-        self.round_locked = False
-
-    def _stop_camera(self):
-        self.camera_running = False
-        if self.camera is not None:
-            self.camera.release()
-            self.camera = None
+    # ══════════════════════════════════════════════════════════════════
+    # Teardown
+    # ══════════════════════════════════════════════════════════════════
 
     def _on_close(self):
-        self._stop_camera()
-        if self.hands is not None:
-            self.hands.close()
+        self.camera_running = False
+        self.webcam = None          # triggers Webcam.__del__ → cv2 release
+        if self.mp_recognizer is not None:
+            self.mp_recognizer.close()
         self.root.destroy()
 
 
@@ -743,3 +694,4 @@ if __name__ == "__main__":
     root = tk.Tk()
     app = RockPaperScissorsGUI(root)
     root.mainloop()
+

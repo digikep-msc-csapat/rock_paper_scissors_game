@@ -1,7 +1,7 @@
 
 import os, cv2
 import numpy as np
-from CNNClassifier.CNNClassifier import CNNClassifier
+from CNNClassifier.classifier import CNNClassifier
 
 IMGS_DIR = "test_imgs"
 

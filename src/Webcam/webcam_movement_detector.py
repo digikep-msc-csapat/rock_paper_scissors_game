@@ -12,13 +12,13 @@ from datetime import datetime
 # BEÁLLÍTHATÓ PARAMÉTEREK
 # ==========================================
 
-CAMERA_INDEX = 1
+CAMERA_INDEX = 0
 
 FPS = 10
 N = 5
-EPSILON = 2.0
+EPSILON = 10.0
 
-SAVE_DIRECTORY = "photos"
+SAVE_DIRECTORY = os.path.join("Webcam", "saved_images")
 
 
 # ==========================================
@@ -114,6 +114,7 @@ def main():
 	try:
 
 		camera = open_camera(CAMERA_INDEX)
+		ret, frame = camera.read()
 
 		frames = deque(maxlen=N)
 
@@ -137,7 +138,7 @@ def main():
 				photo_saved = False
 				time.sleep(0.1)
 				continue
-
+				
 			current_time = time.monotonic()
 
 			# FPS szerinti mintavételezés
@@ -220,7 +221,8 @@ def main():
 	finally:
 
 		if camera is not None:
-			camera.release()
+			pass
+			# camera.release()
 
 		cv2.destroyAllWindows()
 
