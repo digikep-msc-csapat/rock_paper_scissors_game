@@ -35,7 +35,7 @@ class RockPaperScissorsGUI:
     def __init__(self, root):
 
         # extra attributumok
-        self.mirror_frame = True
+        self.mirror_frame = False
         self.saved_img_idx = 0
 
         self.root = root
@@ -565,8 +565,8 @@ class RockPaperScissorsGUI:
             raise ValueError("Minden HSV alsó érték legyen kisebb a felsőnél.")
 
         return (
-            np.array([h_min, s_min, v_min], dtype=np.uint8),
-            np.array([h_max, s_max, v_max], dtype=np.uint8),
+            [h_min, s_min, v_min],
+            [h_max, s_max, v_max],
         )
 
     # ══════════════════════════════════════════════════════════════════

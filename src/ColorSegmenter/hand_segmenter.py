@@ -33,14 +33,14 @@ class HandSegmenter:
 
     def __init__(
         self,
-        lower: np.ndarray,
-        upper: np.ndarray,
+        lower: list[int],
+        upper: list[int],
         min_bounding_box_to_frame_ratio: float = MIN_BOUNDING_BOX_TO_FRAME_RATIO,
         crop_side_to_frame_height_ratio: float = CROP_SIDE_TO_FRAME_HEIGHT_RATIO,
         fill_value: tuple[int, int, int] = imagenet_mean_255_bgr
     ):
-        self.lower = lower.astype(np.uint8)
-        self.upper = upper.astype(np.uint8)
+        self.lower = self.convert_HSV_to_opencv_values(lower)
+        self.upper = self.convert_HSV_to_opencv_values(upper)
         self.min_bounding_box_to_frame_ratio = min_bounding_box_to_frame_ratio
         self.crop_side_to_frame_height_ratio = crop_side_to_frame_height_ratio
         self.fill_value = fill_value
@@ -52,12 +52,13 @@ class HandSegmenter:
     # Public methods
     # ------------------------------------------------------------------
 
-    def convert_HSV_to_opencv_values(self, HSV_value: np.ndarray) -> np.ndarray:
-        HSV_value_converted = HSV_value.copy()
-        HSV_value_converted[0] = HSV_value_converted[0] // 2
-        HSV_value_converted[1] = int(HSV_value_converted[1] * (255 / 100))
-        HSV_value_converted[2] = int(HSV_value_converted[2] * (255 / 100))
-        return HSV_value_converted
+    def convert_HSV_to_opencv_values(self, HSV_value: list[int]) -> np.ndarray:
+        H, S, V = HSV_value
+        return np.array([
+            H // 2,
+            int(S * (255 / 100)),
+            int(V * (255 / 100))
+        ], dtype=np.uint8)
 
 
     def segment(self, frame: np.ndarray) -> np.ndarray:
@@ -74,8 +75,8 @@ class HandSegmenter:
         hsv = cv2.cvtColor(frame, cv2.COLOR_BGR2HSV)
         raw_mask = cv2.inRange(
             hsv,
-            self.convert_HSV_to_opencv_values(self.lower),
-            self.convert_HSV_to_opencv_values(self.upper)
+            self.lower,
+            self.upper
         )
 
         # erode → dilate → dilate → erode
