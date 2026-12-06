@@ -1,4 +1,7 @@
 
+Repo URL:
+https://github.com/digikep-msc-csapat/rock_paper_scissors_game
+
 A CNN tanításához, validációjához és teszteléséhez felhasznált képek:
 https://drive.google.com/file/d/1x5BboXRpMb46JYwJRSprbXHyP3Avd2cT/view?usp=sharing
 
