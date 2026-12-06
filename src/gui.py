@@ -33,8 +33,13 @@ GESTURE_NAMES = {
 
 class RockPaperScissorsGUI:
     def __init__(self, root):
+
+        # extra attributumok
+        self.mirror_frame = True
+        self.saved_img_idx = 0
+
         self.root = root
-        self.root.title("Kő – Papír – Olló játék")
+        self.root.title("Kő - Papír - Olló játék")
         self.root.geometry("1220x820")
         self.root.minsize(1000, 700)
         self.root.configure(bg=BG)
@@ -90,8 +95,6 @@ class RockPaperScissorsGUI:
         self._setup_hand_segmenter()
         self._start_camera()
         self.root.protocol("WM_DELETE_WINDOW", self._on_close)
-
-        self.saved_img_idx = 0
 
     # ══════════════════════════════════════════════════════════════════
     # UI construction helpers
@@ -181,7 +184,7 @@ class RockPaperScissorsGUI:
         )
         self.recognizer_combo.pack(fill="x")
 
-        self._setting(settings, "CNN biztonsági küszöb (0–1)", self.confidence_var)
+        self._setting(settings, "CNN biztonsági küszöb (0-1)", self.confidence_var)
 
         tk.Label(
             settings, text="Mozgásérzékelő (FPS, N, EPS)",
@@ -370,7 +373,7 @@ class RockPaperScissorsGUI:
             epsilon=float(self.detector_eps_var.get()),
         )
         self.camera_running = True
-        self.status_var.set("Kamera aktív – mutassátok a kezeteket!")
+        self.status_var.set("Kamera aktív - mutassátok a kezeteket!")
         self._camera_tick()
 
     # ══════════════════════════════════════════════════════════════════
@@ -389,7 +392,8 @@ class RockPaperScissorsGUI:
             return
 
         # Mirror horizontally so it feels like looking in a mirror
-        frame = cv2.flip(frame, 1)
+        if self.mirror_frame:
+            frame = cv2.flip(frame, 1)
 
         self.current_frame = frame.copy()
         annotated = frame.copy()
@@ -641,7 +645,7 @@ class RockPaperScissorsGUI:
         self.left_move_var.set("—")
         self.right_move_var.set("—")
         self.result_var.set("Új játék indult. Mutassátok egyszerre a kezeteket!")
-        self.status_var.set("Játék folyamatban – automatikus felismerés aktív.")
+        self.status_var.set("Játék folyamatban - automatikus felismerés aktív.")
 
     def _reset_score(self):
         self.game_logic.reset()

@@ -41,11 +41,11 @@ class GameLogic:
         Returns
         -------
         dict with keys:
-            left        – left player's gesture
-            right       – right player's gesture
-            winner      – "left" | "right" | "draw"
-            scores      – [left_score, right_score]
-            round_number – current round index (1-based)
+            left         left player's gesture
+            right        right player's gesture
+            winner       "left" | "right" | "draw"
+            scores       [left_score, right_score]
+            round_number  current round index (1-based)
         Returns None if the game has not been started yet.
         """
         if not self.active:
