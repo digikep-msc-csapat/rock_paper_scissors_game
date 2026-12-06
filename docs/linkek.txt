@@ -1,0 +1,7 @@
+
+A CNN tanításához, validációjához és teszteléséhez felhasznált képek:
+https://drive.google.com/file/d/1x5BboXRpMb46JYwJRSprbXHyP3Avd2cT/view?usp=sharing
+
+A CNN validációs halmazának diverzifikálására készített offline geometriai augmentált képek:
+https://drive.google.com/file/d/1XNNGVDkV7f4h0LGptSQPKsByXjeMFYJi/view?usp=sharing
+
