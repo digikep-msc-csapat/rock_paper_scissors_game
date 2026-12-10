@@ -1,0 +1,284 @@
+
+TRAIN_DATASET_NAMES = [
+    "__Lorant__feher_fal_vegyes_feny",
+    "__Lorant__vilagos_fa_termeszetes_feny",
+    "__Vivi__sotetbarna_pled_mesterseges_feny",
+    "__mama__viragos_fal1_mesterseges_feny",
+    "kaggle__alexandre_donciu-julin__"
+]
+VAL_DATASET_NAMES = [
+    "__Lorant__szurkeslilas_szonyeg_vegyes_feny",
+    "__Vivi__narancs_fal_mesterseges_feny",
+    os.path.join("augmented", "__Vivi__narancs_fal_mesterseges_feny"),
+    "__mama__viragos_fal2_mesterseges_feny",
+    os.path.join("augmented", "__mama__viragos_fal2_mesterseges_feny")
+]
+TEST_DATASET_NAMES = [
+    "__Mihaly__vilagoszold_fal_vegyes_feny",
+    # os.path.join("augmented", "__Mihaly__vilagoszold_fal_vegyes_feny")
+]
+
+train total: 22,123 images
+	      rock: 7,568
+	     paper: 7,028
+	  scissors: 7,527
+val total: 8,751 images
+	      rock: 2,917
+	     paper: 2,917
+	  scissors: 2,917
+test total: 7,839 images
+	      rock: 2,613
+	     paper: 2,613
+	  scissors: 2,613
+
+train: 22,123 images (ratio: 0.57)
+val: 8,751 images (ratio: 0.23)
+test: 7,839 images (ratio: 0.20)
+
+augmentations = [
+    # color augmentations
+    transforms.ColorJitter(
+        brightness=0.4,
+        contrast=0.4,
+        saturation=0.3,
+        hue=0.1
+    ),
+    transforms.RandomGrayscale(p=0.1),
+    # spatial augmentations
+    transforms.RandomHorizontalFlip(p=0.5),
+    transforms.RandomAffine(
+        degrees=20,
+        translate=(0.1, 0.1),
+        scale=(0.85, 1.15),
+        fill=imagenet_mean_255
+    ),
+    transforms.RandomErasing(
+        p=0.2,
+        scale=(0.02, 0.15),
+        ratio=(0.3, 3.0),
+        value=imagenet_mean_255
+    ),
+    # noise
+    transforms.GaussianNoise(mean=0.0, sigma=0.02)
+]
+
+CONV_LAYERS = 3
+TRAINABLE_PARAMS = 1.2M
+EPOCHS       = 20
+WARMUP       = 4
+PATIENCE     = 7
+LEARN_RATE = 1e-4
+warmup_scheduler = LinearLR(optimizer, start_factor=0.2, end_factor=1.0, total_iters=WARMUP)
+cosine_scheduler = CosineAnnealingLR(optimizer, T_max=EPOCHS-WARMUP)
+scheduler = SequentialLR(optimizer, schedulers=[warmup_scheduler, cosine_scheduler], milestones=[WARMUP])
+DROPOUT_RATE  = 0.5
+WEIGHT_DECAY = 3e-4
+
+Using device: cpu
+
+epoch          : 1
+train_loss     : 1.1335
+train_accuracy : 0.3901
+val_loss       : 1.0714
+val_accuracy   : 0.4084
+val_recall     : 0.4084
+val_precision  : 0.4825
+val_f1         : 0.3356
+elapsed_time   : 01:12:24
+
+epoch          : 2
+train_loss     : 0.9510
+train_accuracy : 0.5375
+val_loss       : 1.0467
+val_accuracy   : 0.5588
+val_recall     : 0.5588
+val_precision  : 0.6281
+val_f1         : 0.5017
+elapsed_time   : 02:24:23
+
+epoch          : 3
+train_loss     : 0.6968
+train_accuracy : 0.7036
+val_loss       : 0.9084
+val_accuracy   : 0.5906
+val_recall     : 0.5906
+val_precision  : 0.6362
+val_f1         : 0.5743
+elapsed_time   : 03:35:10
+
+epoch          : 4
+train_loss     : 0.5307
+train_accuracy : 0.7919
+val_loss       : 0.9801
+val_accuracy   : 0.6106
+val_recall     : 0.6106
+val_precision  : 0.6240
+val_f1         : 0.6020
+elapsed_time   : 04:45:42
+
+epoch          : 5
+train_loss     : 0.4255
+train_accuracy : 0.8389
+val_loss       : 1.0919
+val_accuracy   : 0.6767
+val_recall     : 0.6767
+val_precision  : 0.7526
+val_f1         : 0.6673
+elapsed_time   : 05:56:19
+
+epoch          : 6
+train_loss     : 0.3491
+train_accuracy : 0.8703
+val_loss       : 1.2676
+val_accuracy   : 0.5779
+val_recall     : 0.5779
+val_precision  : 0.6792
+val_f1         : 0.4699
+elapsed_time   : 07:07:29
+
+epoch          : 7
+train_loss     : 0.2930
+train_accuracy : 0.8918
+val_loss       : 1.4913
+val_accuracy   : 0.4939
+val_recall     : 0.4939
+val_precision  : 0.6236
+val_f1         : 0.4462
+elapsed_time   : 08:18:21
+
+epoch          : 8
+train_loss     : 0.2551
+train_accuracy : 0.9095
+val_loss       : 0.8420
+val_accuracy   : 0.7027
+val_recall     : 0.7027
+val_precision  : 0.7641
+val_f1         : 0.6868
+elapsed_time   : 09:29:11
+
+epoch          : 9
+train_loss     : 0.2249
+train_accuracy : 0.9189
+val_loss       : 0.8777
+val_accuracy   : 0.6698
+val_recall     : 0.6698
+val_precision  : 0.7098
+val_f1         : 0.6609
+elapsed_time   : 10:39:31
+
+epoch          : 10
+train_loss     : 0.2032
+train_accuracy : 0.9269
+val_loss       : 0.7599
+val_accuracy   : 0.7116
+val_recall     : 0.7116
+val_precision  : 0.7576
+val_f1         : 0.6954
+elapsed_time   : 11:50:28
+
+epoch          : 11
+train_loss     : 0.1798
+train_accuracy : 0.9386
+val_loss       : 0.7580
+val_accuracy   : 0.7193
+val_recall     : 0.7193
+val_precision  : 0.7654
+val_f1         : 0.7136
+elapsed_time   : 13:00:58
+
+epoch          : 12
+train_loss     : 0.1477
+train_accuracy : 0.9482
+val_loss       : 1.1479
+val_accuracy   : 0.5943
+val_recall     : 0.5943
+val_precision  : 0.7637
+val_f1         : 0.5732
+elapsed_time   : 14:11:54
+
+epoch          : 13
+train_loss     : 0.1473
+train_accuracy : 0.9496
+val_loss       : 0.4812
+val_accuracy   : 0.8444
+val_recall     : 0.8444
+val_precision  : 0.8577
+val_f1         : 0.8455
+elapsed_time   : 15:22:32
+
+epoch          : 14
+train_loss     : 0.1326
+train_accuracy : 0.9545
+val_loss       : 0.7274
+val_accuracy   : 0.7667
+val_recall     : 0.7667
+val_precision  : 0.7891
+val_f1         : 0.7656
+elapsed_time   : 16:33:18
+
+epoch          : 15
+train_loss     : 0.1219
+train_accuracy : 0.9594
+val_loss       : 0.6552
+val_accuracy   : 0.7700
+val_recall     : 0.7700
+val_precision  : 0.7814
+val_f1         : 0.7663
+elapsed_time   : 17:44:39
+
+epoch          : 16
+train_loss     : 0.1045
+train_accuracy : 0.9675
+val_loss       : 0.7554
+val_accuracy   : 0.7432
+val_recall     : 0.7432
+val_precision  : 0.7553
+val_f1         : 0.7381
+elapsed_time   : 18:55:35
+
+epoch          : 17
+train_loss     : 0.0961
+train_accuracy : 0.9690
+val_loss       : 0.5620
+val_accuracy   : 0.8065
+val_recall     : 0.8065
+val_precision  : 0.8070
+val_f1         : 0.8050
+elapsed_time   : 20:05:51
+
+epoch          : 18
+train_loss     : 0.0872
+train_accuracy : 0.9723
+val_loss       : 0.6805
+val_accuracy   : 0.7564
+val_recall     : 0.7564
+val_precision  : 0.7977
+val_f1         : 0.7480
+elapsed_time   : 21:16:04
+
+epoch          : 19
+train_loss     : 0.0843
+train_accuracy : 0.9728
+val_loss       : 0.6007
+val_accuracy   : 0.7654
+val_recall     : 0.7654
+val_precision  : 0.7998
+val_f1         : 0.7592
+elapsed_time   : 22:26:46
+
+epoch          : 20
+train_loss     : 0.0811
+train_accuracy : 0.9745
+val_loss       : 0.6120
+val_accuracy   : 0.7623
+val_recall     : 0.7623
+val_precision  : 0.7842
+val_f1         : 0.7555
+elapsed_time   : 23:37:35
+
+test_loss      : 0.5605
+test_accuracy  : 0.8183
+test_recall    : 0.8183
+test_precision : 0.8447
+test_f1        : 0.8112
+
